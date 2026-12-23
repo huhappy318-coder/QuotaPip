@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install chromium webkit
+      - name: Rust format check
+        working-directory: src-tauri
+        run: cargo fmt --check
+      - name: Rust tests (standard)
+        working-directory: src-tauri
+        run: cargo test --locked
+      - name: Rust tests (local-links)
+        working-directory: src-tauri
+        run: cargo test --locked --features local-links
+      - name: Rust clippy (standard)
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Rust clippy (local-links)
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --locked --features local-links -- -D warnings
+      - name: Unit tests
+        run: pnpm test
+      - name: UI tests (Chromium + WebKit)
+        run: pnpm test:ui
+      - name: Multi-viewport WCAG audit
+        run: node tests/a11y_audit.mjs
+      - name: Build standard macOS app bundle (remapped paths)
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/src
+        run: pnpm tauri build --bundles app --no-sign -- --locked
+      - name: Privacy scan on standard binary
+        run: |
+          BIN="src-tauri/target/release/bundle/macos/QuotaPip.app/Contents/MacOS/quotapip"
+          for pat in "pending-links-v1.json" "overview.py" "app.quotapip.desktop.opus"; do
+            if strings "$BIN" | grep -qF "$pat"; then
+              echo "Privacy scan failed: matched $pat"
+              exit 1
+            fi
+          done
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Rust format check
+        working-directory: src-tauri
+        run: cargo fmt --check
+      - name: Rust tests (standard)
+        working-directory: src-tauri
+        run: cargo test --locked
+      - name: Rust clippy (standard)
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Unit tests
+        run: pnpm test
+      - name: Build Windows preview (unsigned)
+        run: pnpm tauri build --no-bundle -- --locked
+      - name: Privacy scan on Windows binary
+        shell: pwsh
+        run: |
+          $bin = "src-tauri/target/release/quotapip.exe"
+          $bytes = [System.IO.File]::ReadAllBytes($bin)
+          $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+          foreach ($pat in @("pending-links-v1.json", "overview.py", "app.quotapip.desktop.opus")) {
+            if ($text.Contains($pat)) {
+              Write-Error "Privacy scan failed: matched $pat"
+              exit 1
+            }
+          }

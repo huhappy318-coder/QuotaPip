@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "description": "The bundled dashboard can receive tray actions and move its own window.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "core:window:allow-start-dragging"]
+}

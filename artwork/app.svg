@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+ <linearGradient id="lagoon" x2=".15" y2="1"><stop stop-color="#58B295"/><stop offset="1" stop-color="#10584E"/></linearGradient>
+ <linearGradient id="fur" x1="0" x2=".2" y2="1"><stop stop-color="#CB8252"/><stop offset="1" stop-color="#995337"/></linearGradient>
+ <clipPath id="mask"><rect x="36" y="36" width="440" height="440" rx="108"/></clipPath>
+</defs>
+<g clip-path="url(#mask)">
+ <rect x="36" y="36" width="440" height="440" fill="url(#lagoon)"/>
+ <path d="M24 340Q75 295 210 340T493 318V491H20" fill="#85D6B9"/>
+ <g stroke="#512F28" stroke-width="12">
+ <path d="M113 442 Q101 251 255 254Q414 263 393 453" fill="url(#fur)"/>
+ <ellipse cx="255" cy="403" rx="104" ry="83" stroke="none" fill="#FFE4BA"/>
+ <g transform="rotate(-7 255 230)">
+ <circle cx="134" cy="168" r="40" fill="#B66C46"/><circle cx="378" cy="168" r="40" fill="#B66C46"/>
+ <path d="M92 251C90 167 155 99 256 99S420 161 420 251C420 393 92 393 92 251Z" fill="url(#fur)"/>
+ <path d="M113 268C112 190 195 162 256 211C320 161 399 194 399 265C399 378 115 380 113 268" stroke="none" fill="#FFE2B4"/>
+ <g fill="#402B25" stroke="none"><ellipse cx="175" cy="243" rx="13" ry="17"/><ellipse cx="338" cy="243" rx="13" ry="17"/>
+ <path d="M229 250Q227 234 256 235Q289 234 283 250Q256 286 229 250"/></g>
+ <path d="M256 259V273M222 278Q240 295 256 273Q276 295 291 278" fill="none" stroke-width="9" stroke-linecap="round"/>
+ <path d="M133 279l-56 -10M133 294l-51 10M380 279l56 -10M380 294l51 10" stroke-width="8" stroke-linecap="round"/>
+ </g>
+ <path d="M190 412C178 320 331 319 322 412Q254 450 190 412Z" fill="#F9BF51"/>
+ <path d="M158 372Q215 354 211 393Q209 421 149 410M354 372Q297 354 301 393Q303 421 363 410" fill="#BD7748" stroke-linecap="round"/>
+ </g>
+ <path d="M20 405Q97 390 180 417T328 415T497 400V501H10" fill="#267E71"/>
+ <path d="M94 431q47-3 77 6m91 8q33-2 64-12" stroke="#92DBBF" stroke-width="10" stroke-linecap="round"/>
+ <path d="M93 90l8 20 19 7-19 6-8 21-7-21-19-6 19-7Z" fill="#FFE19B"/>
+</g></svg>

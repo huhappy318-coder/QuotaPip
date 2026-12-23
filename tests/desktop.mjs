@@ -1,0 +1,546 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {createServer} from 'node:http'
+import {chromium, webkit} from 'playwright'
+
+const server=createServer(async(req,res)=>{
+  const file=req.url==='/'?'index.html':req.url.slice(1)
+  if(!/^[a-z]+\.(html|css|js)$/.test(file)){
+    res.writeHead(404).end()
+    return
+  }
+  const mime={html:'text/html',css:'text/css',js:'text/javascript'}
+  const data=await readFile(new URL('../ui/'+file,import.meta.url))
+  res.writeHead(200,{'Content-Type':mime[file.split('.')[1]]+'; charset=utf-8'})
+  res.end(data)
+})
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+
+function mockBridge(){
+  const windowRow=(remaining)=>({remaining,reset:1966032000,pool:'general',window:'weekly',parts:[]})
+  window.calls=[]
+  window.mode='ok'
+  window.__TAURI__={event:{listen:async()=>{}},core:{invoke:async(cmd,args={})=>{
+    const {kind,id}=args
+    window.calls.push({cmd,kind,id})
+    if(cmd==='status') window.tray=args
+    if(cmd==='detect')return ['codex','agy']
+    if(cmd==='launch_at_login')return false
+    if(cmd==='connect'){
+      if(args.secret==='synthetic-failure')throw 'auth'
+      return ['01234567-abcd-4abc-abcd-0123456789ab',[windowRow(60)]]
+    }
+    if(cmd==='refresh'){
+      if(window.mode==='limited')throw 'limited:1200'
+      if(window.mode==='pending')return new Promise(resolve=>{window.resolveLate=()=>resolve([windowRow(85)])})
+      if(window.mode==='offline')throw 'network'
+      if(kind==='agy')return [{...windowRow(15),pool:'Gemini'},{...windowRow(70),pool:'Claude'}]
+      return [windowRow(kind==='codex'?42:12)]
+    }
+  }}}
+}
+
+async function run(engine,locale,width){
+  const launch=engine===chromium&&process.env.QUOTAPIP_CHROME?{executablePath:process.env.QUOTAPIP_CHROME}:{}
+  const browser=await engine.launch(launch)
+  try{
+    const page=await browser.newPage({locale,viewport:{width,height:594},reducedMotion:'reduce'})
+    page.setDefaultTimeout(4500)
+    const errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    page.on('request',req=>assert.equal(new URL(req.url()).hostname,'127.0.0.1'))
+    await page.addInitScript(mockBridge)
+    await page.goto('http://127.0.0.1:'+server.address().port)
+    const click=(key,id)=>page.locator(`[data-do="${key}"]${id?'[data-id="'+id+'"]':''}`).first().click()
+    const home=()=>click('go','home')
+    const settings=()=>click('go','settings')
+    const byPref=key=>page.locator(`[data-pref="${key}"]`)
+    const content=()=>page.locator('#body').innerText()
+    const count=cmd=>page.evaluate(op=>window.calls.filter(x=>x.cmd===op).length,cmd)
+    const storage=()=>page.evaluate(()=>JSON.stringify(localStorage))
+    const fits=async()=>{
+      const overflow=await page.evaluate(()=>[...document.querySelectorAll('#body,header,nav')].filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.tagName))
+      assert.deepEqual(overflow,[])
+    }
+    await page.locator('[data-do=onboard-scan]').waitFor()
+    await fits()
+    await click('onboard-scan')
+    await page.locator('[data-do=select][data-id=codex]').waitFor()
+    assert.equal(await count('refresh'),0)
+    await click('onboard-skip-tool','codex')
+    await page.locator('[data-do=onboard-unskip-tool][data-id=codex]').waitFor()
+    assert.equal(await page.locator('[data-do=select][data-id=codex]').count(),0)
+    assert.equal(await page.locator('[data-do=select][data-id=agy]').count(),1)
+    await fits()
+    await click('onboard-unskip-tool','codex')
+    await page.locator('[data-do=select][data-id=codex]').waitFor()
+    await fits()
+    await click('onboard-skip')
+    await fits()
+    await click('demo')
+    assert.match(await content(),/8%/)
+    await fits()
+    await click('detail','sample-b')
+    await click('pin','sample-b')
+    assert.match(await page.locator('.hero').innerText(),/72%/)
+    await settings()
+    await byPref('theme').selectOption('dark')
+    await byPref('lang').selectOption('en')
+    await byPref('mascot').uncheck()
+    await home()
+    assert.equal(await page.locator('.otter').count(),0)
+    assert.match(await content(),/72%/)
+    await click('demo-exit')
+    assert.doesNotMatch(await storage(),/sample/)
+    assert.equal(await count('refresh'),0)
+    await click('select','codex')
+    await page.fill('[name=label]','A <tag> & " test')
+    await page.click('#connection [type=submit]')
+    await page.waitForFunction(()=>document.querySelector('.hero')?.textContent.includes('42%'))
+    assert.equal(await page.locator('.hero tag').count(),0)
+    await settings()
+    await byPref('history').check()
+    await byPref('alerts').check()
+    await byPref('lang').selectOption('en')
+    await home()
+    await click('add')
+    assert.equal(await page.locator('[data-do=portal]').count(),5)
+    await click('portal','claude')
+    assert.equal(await count('open_portal'),1)
+    await click('select','minimax')
+    await page.fill('[name=secret]','synthetic-failure')
+    await page.click('#connection [type=submit]')
+    await page.waitForSelector('.form-error:not(:empty)')
+    assert.equal(await page.inputValue('[name=secret]'),'')
+    await page.fill('[name=label]','Long name '.repeat(4))
+    await page.fill('[name=secret]','synthetic-secret-never-save')
+    await page.click('#connection [type=submit]')
+    const id='01234567-abcd-4abc-abcd-0123456789ab'
+    await click('detail',id)
+    await click('pin',id)
+    await fits()
+    assert.doesNotMatch(await storage(),/synthetic|A <tag>.*secret/)
+    await click('refresh')
+    await page.waitForFunction(()=>document.querySelector('.hero')?.textContent.includes('12%'))
+    assert.equal(await count('notify'),1)
+    await click('refresh')
+    assert.equal(await count('notify'),1)
+    await click('go','history')
+    assert.equal(await page.locator('.spark').count(),1)
+    await settings()
+    await byPref('private').check()
+    await click('go','history')
+    assert.equal(await page.locator('#body [data-do=toggle-private]').count(),1)
+    assert.equal(await page.locator('#body [data-do=clear]').count(),0)
+    await home()
+    assert.doesNotMatch(await content(),/12%|42%|Long name|A <tag>/)
+    await click('detail',id)
+    assert.equal(await page.isDisabled('[data-do=rename]'),true)
+    assert.equal(await page.isDisabled('[data-do=remove]'),true)
+    await click('back')
+    await settings()
+    await click('demo')
+    const beforeDemo=await count('refresh')
+    await page.evaluate(()=>{
+      const original=Date.now
+      Date.now=()=>original()+7200000
+      window.dispatchEvent(new Event('online'))
+      Date.now=original
+    })
+    assert.equal(await count('refresh'),beforeDemo)
+    await click('demo-exit')
+    await settings()
+    await byPref('private').uncheck()
+    await click('manage')
+    await click('up',id)
+    await click('toggle','codex')
+    await click('back')
+    await home()
+    assert.equal(await page.locator('[data-id=codex]').count(),0)
+    await page.evaluate(()=>{window.mode='offline'})
+    await click('refresh')
+    assert.match(await page.locator('.hero').innerText(),/connect/i)
+    assert.doesNotMatch(await page.locator('.hero').innerText(),/12%/)
+    await click('detail',id)
+    assert.match(await content(),/12%/)
+    await page.evaluate(()=>{window.mode='limited'})
+    await click('retry')
+    assert.equal(await page.isDisabled('[data-do=retry]'),true)
+    await click('remove',id)
+    await page.keyboard.press('Escape')
+    assert.equal(await count('forget'),0)
+    await click('remove',id)
+    await click('confirm-remove',id)
+    assert.equal(await count('forget'),1)
+    assert.doesNotMatch(await storage(),/Long name|01234567-abcd/)
+    await click('manage')
+    await page.evaluate(()=>{window.mode='pending'})
+    await click('toggle','codex')
+    await click('detail','codex')
+    await click('retry')
+    await page.waitForFunction(()=>typeof window.resolveLate==='function')
+    await click('remove','codex')
+    await click('confirm-remove','codex')
+    await page.evaluate(()=>window.resolveLate())
+    assert.doesNotMatch(await storage(),/codex|85%|synthetic/)
+    await page.reload()
+    await page.locator('.welcome').waitFor()
+    assert.equal(await count('refresh'),0)
+    await click('add')
+    await click('grant')
+    await page.fill('[name=label]','User testing quota '.repeat(2))
+    await page.fill('[name=amount]','123456789.123456')
+    await page.click('#grant button[type=submit]')
+    await page.locator('.hero').waitFor()
+    const tray=await page.evaluate(()=>window.tray)
+    assert.equal(tray.title,'Details')
+    assert.match(tray.tip,/123456789\.123456/)
+    assert.ok(tray.tip.length<=60)
+    await fits()
+    await page.reload()
+    await page.locator('.hero').waitFor()
+    assert.match(await content(),/123456789\.123456/)
+    await click('detail')
+    await click('grant')
+    await page.fill('[name=amount]','6.24')
+    await page.fill('[name=expires]','2020-04-10T10:15')
+    await page.click('#grant button[type=submit]')
+    assert.match(await content(),/Expired/)
+    await click('detail')
+    assert.match(await content(),/6\.24/)
+    await click('remove')
+    await click('confirm-remove')
+    await page.locator('.welcome').waitFor()
+    assert.equal(await count('refresh'),0)
+    assert.equal(await count('forget'),0)
+    assert.doesNotMatch(await storage(),/User testing quota|123456789|6\.24/)
+    await click('select','agy')
+    await page.click('#connection [type=submit]')
+    await page.waitForFunction(()=>document.querySelector('.hero')?.textContent.includes('15%'))
+    await click('detail')
+    await click('mute','0')
+    assert.match(await content(),/Hidden/)
+    assert.doesNotMatch(await content(),/15%/)
+    await click('back')
+    assert.match(await page.locator('.hero').innerText(),/70%/)
+    await page.reload()
+    await page.waitForFunction(()=>document.querySelector('.hero')?.textContent.includes('70%'))
+    await click('detail')
+    await click('mute','0')
+    await click('back')
+    assert.match(await page.locator('.hero').innerText(),/15%/)
+    await click('detail')
+    await click('remove')
+    await click('confirm-remove')
+    await page.locator('.welcome').waitFor()
+    assert.doesNotMatch(await storage(),/Gemini|Claude|agy/)
+    // Verify corrupted settings backup & recovery screen (A01)
+    await page.evaluate(()=>{localStorage.setItem('quotapip-settings-1','{broken-json')})
+    await page.reload()
+    await page.locator('[data-do=recover-reset]').waitFor()
+    assert.equal(await page.locator('[data-do=recover-download]').count(),1)
+    await click('recover-download')
+    assert.equal(await page.evaluate(()=>localStorage.getItem('quotapip-settings-backup-1')),'{broken-json')
+    await click('recover-reset')
+    await page.locator('[data-do=onboard-scan]').waitFor()
+    assert.equal(await page.evaluate(()=>localStorage.getItem('quotapip-settings-backup-1')),'{broken-json')
+    assert.deepEqual(errors,[])
+    console.log('PASS',engine.name(),locale,width,'demo, connection, alerts, privacy, history, offline, throttling, disconnect race, manual credit, expiry, long amount')
+  } finally {
+    await browser.close()
+  }
+}
+async function companionChecks(engine,locale,width){
+  const launch=engine===chromium&&process.env.QUOTAPIP_CHROME?{executablePath:process.env.QUOTAPIP_CHROME}:{}
+  const browser=await engine.launch(launch)
+  try {
+    const page=await browser.newPage({locale,viewport:{width,height:594},reducedMotion:'reduce'})
+    const errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    page.setDefaultTimeout(4200)
+    await page.addInitScript(()=>{
+      window.reads=[]
+      window.meters=[]
+      window.pats=0
+      const sample=(pool,period,n)=>({pool,window:period,remaining:n,parts:[],reset:Math.ceil(Date.now()/1000)+8120})
+      window.__TAURI__={
+        event:{listen:async(_name,callback)=>{window.signal=payload=>callback({payload})}},
+        core:{invoke:async(cmd,args={})=>{
+          if(cmd==='desktop_options')return {mac:true,proxyDetected:false,links:localStorage.getItem('quotapip-settings-1')?null:{
+            opus:'aadeb1ee-db3f-435c-944e-00000000aaff',deepseek:'c4423232-3bdf-4f07-8b5a-111111111111'}}
+          if(cmd==='launch_at_login')return false
+          if(cmd==='detect')return ['codex','grok','agy']
+          if(cmd==='orb_update')window.orb=args.display
+          if(cmd==='pet_orb')window.pats++
+          if(cmd==='token_usage'){
+            window.meters.push(args)
+            const len=args.range.length-1
+            const entry=n=>n==null?null:{input:n-30,output:30,cached:n-80,other:0}
+            const sample={codex:[6500000,8420000,null,18504000,4120000,100000,123450000],
+              grok:[null,null,4300000,3756000,null,400000,4570000],
+              agy:[null,null,null,3900000,600000,null,80000]}
+            return Object.fromEntries(args.kinds.map(k=>{
+              const tail=sample[k]||Array(7).fill(null)
+              const arr=len>7?[...Array(len-7).fill(null),...tail]:tail
+              return [k,{days:arr.map(entry),partial:false,yesterday_same_time:null,last:k==='opus'?args.range[0]-86400:null,
+                ...(k==='codex'?{projects:{'demo-app':{input:120000,output:4500,cached:60000,other:0},'notes-cli':{input:40000,output:1200,cached:0,other:0}}}:{})}]
+            }))
+          }
+          if(cmd==='status')window.statusLabel=args.title
+          if(cmd==='refresh'){
+            window.reads.push(args.kind)
+            switch(args.kind){
+              case 'codex':return [sample('codex','weekly',54),{pool:'credits',amount:'3',currency:'credits',window:'balance',parts:[]}]
+              case 'grok':return [sample('supergrok','weekly',67)]
+              case 'agy':return [sample('Gemini Models','weekly',95),sample('Gemini Models','5h',87),sample('Claude and GPT models','weekly',92),sample('Claude and GPT models','5h',83)]
+              case 'opus':return [{pool:'offer',window:'expiry',currency:'USD',amount:'52.66',parts:[['cap','USD 65.00'],['estimated','≈ USD 12.34']],reset:1900000200}]
+              case 'deepseek':return [{pool:'wallet',window:'balance',currency:'CNY',amount:'17.40',available:true,parts:[]}]
+            }
+          }
+        }}
+      }
+    })
+    await page.goto('http://127.0.0.1:'+server.address().port)
+    await page.waitForFunction(()=>document.querySelectorAll('.quick-row.full').length===6)
+    const click=(op,id)=>page.locator('[data-do="'+op+'"]'+(id?'[data-id="'+id+'"]':'')).first().click()
+    const signal=payload=>page.evaluate(p=>window.signal(p),payload)
+    const snapshot=async key=>{
+      if(process.env.QUOTAPIP_UI_REPORT)await page.screenshot({path:process.env.QUOTAPIP_UI_REPORT+'/'+engine.name()+'-'+key+'.png'})
+    }
+    const text=()=>page.locator('#body').innerText()
+    assert.deepEqual(await page.evaluate(()=>window.reads.sort()),['agy','codex','deepseek','grok','opus'])
+    assert.match(await text(),/SuperGrok/)
+    assert.match(await text(),/Opus 5\.5/)
+    assert.match(await text(),/≈ \$52.66/)
+    assert.match(await text(),/87%/)
+    assert.match(await text(),/83%/)
+    await snapshot('glance')
+    assert.equal(await page.evaluate(()=>document.querySelector('#body').scrollWidth<=document.querySelector('#body').clientWidth),true)
+    await signal('orb-next')
+    assert.equal(await page.evaluate(()=>window.orb.title),'67%')
+    assert.equal(await page.evaluate(()=>window.statusLabel),'67%')
+    await click('quick-pin','agy~2')
+    assert.equal(await page.evaluate(()=>window.orb.title),'92%')
+    await page.reload()
+    await page.waitForFunction(()=>window.orb?.title==='92%'&&document.querySelectorAll('.quick-row.full').length===6)
+    await page.locator('.quick-row').filter({hasText:'Opus 5.5'}).locator('.quick-reading').click()
+    assert.match(await text(),/65\.00/)
+    assert.match(await text(),/估算|Estimated/)
+    await snapshot('offer')
+    await click('back')
+    await signal('orb-hide')
+    assert.equal(await page.evaluate(()=>window.orb.show),false)
+    await signal('orb-toggle')
+    assert.equal(await page.evaluate(()=>window.orb.show),true)
+    assert.equal(await page.evaluate(()=>window.meters.length),0)
+    await click('go','settings')
+    await page.locator('[data-pref="tokens"]').check()
+    await signal('glance')
+    await page.waitForFunction(()=>window.orb?.meter?.includes('Token')||window.orb?.meter?.includes('tokens'))
+    assert.deepEqual(await page.evaluate(()=>window.meters.at(-1).kinds),['codex','grok','agy','opus','deepseek'])
+    await snapshot('meter')
+    await click('pet')
+    assert.equal(await page.evaluate(()=>window.pats),1)
+    assert.match(await page.locator('.quick-total strong').innerText(),/今日 1\.28亿 Token/)
+    assert.equal(await page.locator('.glance-plot rect').count(),7)
+    assert.equal(await page.locator('.quick-total').evaluate(el=>el.querySelector('small').getBoundingClientRect().top>=el.querySelector('strong').getBoundingClientRect().bottom),true)
+    await click('go','settings')
+    assert.equal(await page.locator('[data-pref="lang"]').inputValue(),'zh')
+    await page.locator('[data-pref="lang"]').selectOption('system')
+    await signal('glance')
+    assert.equal(await page.evaluate(()=>document.documentElement.lang),locale==='zh-CN'?'zh-CN':'en')
+    await click('tokens')
+    const zh=locale==='zh-CN'
+    const headline=()=>page.locator('.token-hero strong').innerText()
+    assert.equal(await headline(),zh?'1.28亿':'128.1M')
+    assert.equal(await page.locator('.glance-plot').count(),0)
+    assert.equal(await page.locator('.share-wheel .arc').count(),3)
+    assert.equal(await page.locator('.share-wheel b').innerText(),'96.4%')
+    assert.equal(await page.locator('.token-source.agy small').innerText(),'<0.1%')
+    assert.equal(await page.locator('.tb-day b').last().innerText(),zh?'1.28亿':'128M')
+    assert.equal(await page.locator('.token-source.grok strong').innerText(),zh?'457万':'4.57M')
+    await click('token-precision')
+    assert.equal(await page.locator('.token-hero strong').innerText(),'128,100,000')
+    assert.equal(await page.locator('.tb-day').count(),7)
+    assert.equal(await page.locator('.token-source').count(),5)
+    assert.match(await text(),/仅有余额|Balance only/)
+    assert.match(await text(),/最近记录|Last seen/)
+    assert.equal(await page.locator('#feedback.show').count(),0)
+    await snapshot('tokens-exact')
+    await click('token-precision')
+    await snapshot('tokens')
+    assert.ok(await page.locator('.token-note').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight))
+    assert.equal(await page.locator('.token-projects').count(),1)
+    assert.match(await page.locator('.token-projects summary').innerText(),/\(2\)/)
+    const wheel=await page.locator('.share-wheel').boundingBox()
+    const tapRing=()=>page.mouse.click(wheel.x+wheel.width*100/112,wheel.y+wheel.height/2)
+    await tapRing()
+    assert.equal(await page.locator('.token-source.codex').getAttribute('aria-pressed'),'true')
+    assert.equal(await headline(),zh?'1.23亿':'123.45M')
+    await tapRing()
+    assert.equal(await headline(),zh?'1.28亿':'128.1M')
+    await click('token-source','grok')
+    assert.equal(await page.locator('.token-projects').count(),0)
+    assert.equal(await headline(),zh?'457万':'4.57M')
+    assert.equal(await page.locator('.share-wheel b').innerText(),'3.6%')
+    assert.equal(await page.locator('.tb-miss').count(),3)
+    await click('token-precision')
+    assert.equal(await page.locator('.token-hero strong').innerText(),'4,570,000')
+    await click('token-day','5')
+    assert.equal(await page.locator('.token-hero strong').innerText(),'400,000')
+    await click('token-day','0')
+    assert.equal(await page.locator('.token-hero strong').innerText(),'—')
+    await click('token-window','seven')
+    assert.equal(await page.locator('.token-hero strong').innerText(),'13,026,000')
+    await click('token-window','week')
+    await click('token-retry')
+    // Switch to 30-day window (D04) and back to 7-day; verify CSV preview (D08)
+    await click('token-window','thirty')
+    await page.waitForSelector('.tb-chart30')
+    assert.equal(await page.locator('.tb-bar30').count(),30)
+    await click('token-csv')
+    await page.waitForSelector('.csv-preview')
+    assert.match(await page.locator('.csv-preview pre').innerText(),/^date,source,unit,total/)
+    assert.equal(await page.locator('[data-do=token-csv-save]').count(),1)
+    await snapshot('tokens-30d')
+    await click('token-csv-close')
+    await click('token-window','seven')
+    await page.waitForSelector('.tb-chart')
+    // Clear source filter so Codex's synthetic projects render, then test expand + privacy hiding
+    await click('token-source','grok')
+    await page.locator('.token-projects summary').click()
+    assert.match(await page.locator('.token-projects').innerText(),/demo-app/)
+    await page.locator('.token-projects summary').click()
+    // Q18: rapid 30d -> 7d -> privacy must leave no stale tokens or CSV visible
+    await click('token-window','thirty')
+    await click('token-window','seven')
+    await click('toggle-private')
+    assert.equal(await page.locator('.tb-chart,.tb-chart30,.csv-preview,.token-projects').count(),0)
+    await click('toggle-private')
+    await page.waitForSelector('.tb-chart')
+    assert.equal(await page.locator('.token-projects').count(),1)
+    assert.equal(await page.evaluate(()=>document.querySelector('#body').scrollWidth<=document.querySelector('#body').clientWidth),true)
+    assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(localStorage)),/128100000|123450000|4570000|cached|tokenPeriod|demo-app|notes-cli/)
+    // Verify re-entering tokens after switching to 30d resets back to 7d
+    await click('token-window','thirty')
+    await page.waitForSelector('.tb-chart30')
+    await click('back')
+    await click('tokens')
+    await page.waitForSelector('.tb-chart')
+    assert.equal(await page.locator('.tb-chart30').count(),0)
+    await click('back')
+    await click('go','settings')
+    assert.equal(await page.locator('[data-pref="trayMode"]').count(),1)
+    assert.equal(await page.locator('[data-pref="expiryAlertHours"]').count(),1)
+    assert.equal(await page.locator('[data-pref="claudeLocalTokens"]').count(),1)
+    assert.equal(await page.locator('[data-pref="globalHotkeys"]').count(),1)
+    assert.equal(await page.locator('[data-do="export-config"]').count(),1)
+    assert.equal(await page.locator('[data-do="import-config"]').count(),1)
+    assert.equal(await page.locator('[data-do="export-config"]').isDisabled(),false)
+    await page.locator('[data-pref="trayMode"]').selectOption('tightest')
+    assert.match(await page.evaluate(()=>window.statusLabel),/^\d+% · \d+%$/)
+    await page.locator('[data-pref="trayMode"]').selectOption('icon')
+    assert.equal(await page.evaluate(()=>window.statusLabel),'')
+    await page.locator('[data-pref="trayMode"]').selectOption('main')
+    await page.locator('[data-pref="quietStart"]').selectOption('23:00')
+    assert.match(await text(),/Select both start and end|请同时选择开始和结束时间/)
+    await page.locator('[data-pref="quietEnd"]').selectOption('07:00')
+    assert.match(await text(),/23:00 – 07:00/)
+    await page.locator('[data-pref="quietStart"]').selectOption('')
+    await page.locator('[data-pref="quietEnd"]').selectOption('')
+    await page.locator('[data-pref="private"]').check()
+    assert.equal(await page.locator('[data-do=test-notify]').isDisabled(),true)
+    assert.equal(await page.locator('[data-do="export-config"]').isDisabled(),true)
+    const auditPrivacy=async()=>{
+      const leaked=await page.evaluate(()=>{
+        const parts=[document.querySelector('#body')?.innerText||'']
+        for(const el of document.querySelectorAll('#panel [title],#panel [aria-label],#panel [aria-valuenow]')){
+          parts.push(el.getAttribute('title')||'',el.getAttribute('aria-label')||'',el.getAttribute('aria-valuenow')||'')
+        }
+        const blob=parts.join('\n')
+        const m=blob.match(/52\.66|65\.00|17\.40|67%|87%|92%|128,100,000|2030/)
+        return m?m[0]:null
+      })
+      assert.equal(leaked,null)
+    }
+    await auditPrivacy()
+    await signal('glance')
+    await auditPrivacy()
+    await page.locator('.quick-row').filter({hasText:'Opus 5.5'}).locator('.quick-reading').click()
+    await page.locator('details.rationale summary').click()
+    await auditPrivacy()
+    await click('back')
+    await click('go','home')
+    await auditPrivacy()
+    await signal('glance')
+    assert.doesNotMatch(await text(),/52\.66|65\.00|17\.40|67%|87%|92%/)
+    assert.equal(await page.locator('.privacy-bar').count(),1)
+    assert.equal(await page.evaluate(()=>window.orb.tip),'QuotaPip')
+    assert.equal(await page.evaluate(()=>window.orb.meter),'')
+    assert.equal(await page.evaluate(()=>window.orb.private),true)
+    assert.deepEqual(await page.evaluate(()=>window.meters.at(-1).kinds),[])
+    assert.equal(await page.locator('[data-do=tokens]').count(),0)
+    assert.equal(await page.evaluate(()=>window.orb.fraction),null)
+    await click('go','settings')
+    await page.locator('[data-pref="private"]').uncheck()
+    // Verify diagnostics page omits aliases, paths and secrets (E06/Q29)
+    await click('diagnostics')
+    assert.match(await text(),/QuotaPip 1\.0\.0-rc\.2/)
+    assert.match(await text(),/proxy: none/)
+    assert.match(await text(),/clis: codex, grok, agy/)
+    assert.equal(await page.locator('[data-do=diag-save]').count(),1)
+    assert.doesNotMatch(await text(),/sk-|\/Users\/|aadeb1ee|c4423232/)
+    await click('back')
+    await page.locator('[data-pref="lang"]').selectOption('en')
+    await page.locator('[data-pref="theme"]').selectOption('dark')
+    await signal('glance')
+    await snapshot('dark')
+    assert.match(await text(),/Expires/)
+    await signal('tokens')
+    await snapshot('tokens-dark')
+    assert.equal(await headline(),'128.1M')
+    await click('token-precision')
+    assert.equal(await page.locator('.token-hero strong').innerText(),'128,100,000')
+    await signal('glance')
+    await click('go','home')
+    await snapshot('full')
+    assert.equal(await page.locator('.hero').count(),1)
+    // Q28: 100 rapid view/privacy/detail transitions with zero errors or overflow
+    for(let i=0;i<25;i++){
+      await signal('glance')
+      await click('toggle-private')
+      await click('toggle-private')
+      await click('go','home')
+    }
+    assert.equal(await page.evaluate(()=>document.querySelector('#body').scrollWidth<=document.querySelector('#body').clientWidth),true)
+    // In-app shortcut Control+p toggles privacy mode (must ignore while focused in inputs)
+    await page.keyboard.press('Control+p')
+    assert.equal(await page.locator('.privacy-bar').count(),1)
+    await page.keyboard.press('Control+p')
+    assert.equal(await page.locator('.privacy-bar').count(),0)
+    // Q26: IME composition & long alias must survive background refresh without losing text/focus
+    await click('detail','codex')
+    await click('rename','codex')
+    const input=page.locator('#rename input[name="label"]')
+    await input.focus()
+    await input.fill('VeryLongSyntheticWorkspaceAlias_0123456789_ABCDEFGHIJKLMNO')
+    await input.dispatchEvent('compositionstart')
+    await signal('shown')
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+    assert.equal(await input.inputValue(),'VeryLongSyntheticWorkspaceAlias_0123456789_ABCDEFGHIJKLMNO')
+    assert.equal(await input.evaluate(el=>document.activeElement===el),true)
+    await input.dispatchEvent('compositionend')
+    await page.keyboard.press('Escape')
+    await click('back')
+    assert.deepEqual(errors,[])
+    console.log('PASS',engine.name(),width,'Mac import, six rows, hide and restore, switch, pin, expiry, private mode, reload, dashboard')
+  }finally{await browser.close()}
+}
+try {
+  await run(chromium,'en-US',336)
+  await run(webkit,'zh-CN',388)
+  await companionChecks(chromium,'en-US',336)
+  await companionChecks(webkit,'zh-CN',388)
+} finally {
+  server.close()
+}

@@ -1,0 +1,15 @@
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+.DS_Store
+.env*
+*.p12
+*.p8
+*.key
+*.log
+out/
+videos/
+产品规划/
+反重力交接/
+验收记录.md
+产品调研与规划执行提示词.md

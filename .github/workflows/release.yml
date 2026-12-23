@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build standard macOS arm64 bundles (remapped paths, unsigned)
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/src
+        run: pnpm tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign -- --locked
+      - name: Privacy scan on macOS binary
+        run: |
+          BIN="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/QuotaPip.app/Contents/MacOS/quotapip"
+          for pat in "pending-links-v1.json" "overview.py" "app.quotapip.desktop.opus"; do
+            if strings "$BIN" | grep -qF "$pat"; then
+              echo "Privacy scan failed: matched $pat"
+              exit 1
+            fi
+          done
+      - name: Package macOS zip archive
+        run: |
+          mkdir -p dist-macos
+          ditto -c -k --sequesterRsrc --keepParent \
+            "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/QuotaPip.app" \
+            "dist-macos/QuotaPip-${{ github.ref_name }}-macos-arm64.zip"
+          cp src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg \
+            "dist-macos/QuotaPip-${{ github.ref_name }}-macos-arm64.dmg"
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: dist-macos/*
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build standard Windows x64 bundles (NSIS + MSI, unsigned)
+        env:
+          RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/src
+        run: pnpm tauri build --target x86_64-pc-windows-msvc --bundles nsis,msi -- --locked
+      - name: Privacy scan on Windows binary
+        shell: pwsh
+        run: |
+          $bin = "src-tauri/target/x86_64-pc-windows-msvc/release/quotapip.exe"
+          $bytes = [System.IO.File]::ReadAllBytes($bin)
+          $text = [System.Text.Encoding]::ASCII.GetString($bytes)
+          foreach ($pat in @("pending-links-v1.json", "overview.py", "app.quotapip.desktop.opus")) {
+            if ($text.Contains($pat)) {
+              Write-Error "Privacy scan failed: matched $pat"
+              exit 1
+            }
+          }
+      - name: Collect Windows installers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
+          Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe" dist-windows/
+          Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi" dist-windows/
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist-windows/*
+
+  release:
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+      - name: Create draft GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: release-assets/*

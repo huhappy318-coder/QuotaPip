@@ -1,0 +1,26 @@
+# Security & privacy
+
+This is an internal preview. There is no public support inbox, hosted service, automated update server or upload feature. Until a private reporting channel is enabled, share a minimal, sanitized reproduction directly with the maintainer. Never post an access token, cookie, private URL, terminal history or raw provider response in a public issue.
+
+## Trust boundaries
+
+- Install CLIs from trusted sources. Discovery looks in known directories and absolute PATH entries. It does not verify publisher signatures. A modified local executable could misreport readings. CLI access follows the current login.
+- Authorized CLI calls run with fixed arguments, selected environment variables and an isolated working directory. CLI tools may make their own network connections or refresh their own login. QuotaPip does not request prompts or export login material.
+- A key passes from the masked input through the local desktop bridge to Rust and to one selected service. The text box clears on submission. It may exist in process memory. No secrets belong in Web Storage. Verify the destination and use the smallest available scope. Some providers allow spending with the same key.
+- Supported API providers use fixed, region-locked endpoints (including SiliconFlow CN `api.siliconflow.cn` and Global `api.siliconflow.com`); keys never retry across regions.
+- WebView preferences, labels, manual credits, exported settings JSON (`quotapip-settings.json`), corrupted backups (`quotapip-settings-backup.json`), and opt-in trend samples are local, unencrypted application data. Exported settings exclude API keys and are disabled in privacy mode. Importing settings validates the JSON schema and enforces a 256 KB size cap before mutating state. Opt-in 30-day trends mirror to `trends-v1.json` in the app data directory via atomic, symlink-checked writes (capped at 1 MB) alongside WebView storage. Operating system backups and other software running as the user may have access.
+- Masking (via the header eye icon, tray/orb right-click menus, `⇧⌥⌘P` global hotkey when enabled, or `⌘P`/`Ctrl+P` in-app) is for screen sharing. It does not encrypt stored data or clear previously delivered system notifications.
+- The OS credential store holds successful keys. Disable launch at login and disconnect each account before removing the app. Uninstalling the executable alone may leave data behind. If a key leaks, revoke it at the provider.
+- The Mac-only `local-links` build feature is off by default. The local preview uses it to enroll an existing DeepSeek key and promotional billing connection through a one-time local pipe. The billing host is supplied at enrollment. Verify it before authorizing access. The credentials and private billing URL stay in Keychain between checks. Only opaque enrollment IDs pass to the WebView. Never include a personal enrollment payload in a build.
+
+## Local token accounting
+
+The standard Mac build leaves token accounting disabled until enabled in Settings. The personal `local-links` build enables it by default unless a preference was already saved. It scans the selected local sources on a background thread across bounded 7-day (default) or 30-day local civil midnight windows. Codex and Claude Code JSONL files may contain conversation text. The parser skips message bodies, extracts routing and usage fields and keeps offsets and counters in memory. General Claude Code logs are controlled by a separate opt-in toggle (`Include Claude Code logs`, off by default) and do not overlap Opus 5.5 accounting. Grok uses `usage.json`. Antigravity (macOS) uses read-only SQLite queries for completed step metadata. Its format is unofficial. On Windows, Codex and Grok CLI readers are cross-platform compiled without following symlinks and without inode-based incremental resume; Antigravity SQLite remains macOS-only.
+
+The WebView receives daily aggregates, a last-seen timestamp, an optional non-partial yesterday same-time cutoff, a partial-data flag, and an optional top project map containing only sanitized folder basenames (up to 40 chars, never full paths or encoded `.claude/projects/` directory names). The UI displays at most 8 aggregated projects inside a collapsed disclosure below the note, hides them in privacy mode, never writes them to `localStorage`, and excludes them from CSV exports and diagnostics.
+
+Sanitized CSV download (`quotapip-usage-summary.csv`) and Diagnostics summary contain no aliases, paths, keys, proxy URLs, or chat bodies, neutralize CSV formula prefixes (`=+-@\t\r`), and CSV export is disabled in privacy mode. Diagnostics reports only a boolean `proxy: detected|none` and detected CLI categories alongside version, platform, flags, and relative ages. The native hover card only receives a formatted summary. Nothing from this meter is uploaded. Privacy mode pauses checks and clears in-flight generations. Disconnecting a provider leaves the original tools’ local records intact.
+
+## Before a public release
+
+Enable private security reporting, perform dependency and notice review, validate macOS and Windows credential deletion after upgrades, verify signing and perform a clean install and uninstall. Confirm permission and terms for each product, region and plan. Never instruct testers to bypass platform safeguards.
