@@ -78,11 +78,16 @@ static void paintText(NSString *text,NSRect r,CGFloat font,NSColor *color,NSText
 @end
 @implementation PipBubble
 -(void)drawRect:(NSRect)rect {
-    [rgb(0x133e36,0.97) setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:15 yRadius:15] fill];
-    paintText(self.heading,NSMakeRect(14,self.bounds.size.height-29,self.bounds.size.width-28,20),13,rgb(0xf9fff8,1),NSTextAlignmentLeft);
-    if(self.meter.length)paintText(self.meter,NSMakeRect(14,30,self.bounds.size.width-28,20),13,rgb(0xffdc90,1),NSTextAlignmentLeft);
-    paintText(self.hint,NSMakeRect(14,9,self.bounds.size.width-28,17),11,rgb(0xb5e2ce,1),NSTextAlignmentLeft);
+    NSRect card=NSInsetRect(self.bounds,0.5,0.5);
+    NSBezierPath *bg=[NSBezierPath bezierPathWithRoundedRect:card xRadius:15 yRadius:15];
+    [rgb(0x0f2823,0.97) setFill];
+    [bg fill];
+    [rgb(0x9be4c8,0.26) setStroke];
+    bg.lineWidth=1.0;
+    [bg stroke];
+    paintText(self.heading,NSMakeRect(14,self.bounds.size.height-29,self.bounds.size.width-28,20),13,rgb(0xf4fbf7,1),NSTextAlignmentLeft);
+    if(self.meter.length)paintText(self.meter,NSMakeRect(14,30,self.bounds.size.width-28,20),13,rgb(0xffd782,1),NSTextAlignmentLeft);
+    paintText(self.hint,NSMakeRect(14,9,self.bounds.size.width-28,17),11,rgb(0xa4d7c1,0.95),NSTextAlignmentLeft);
 }
 @end
 
@@ -195,22 +200,25 @@ static PipOrb *orb;
     NSRect disk=NSMakeRect(center.x-r,center.y-r,2*r,2*r);
     [NSGraphicsContext saveGraphicsState];
     NSShadow *shadow=[NSShadow new];
-    shadow.shadowBlurRadius=5; shadow.shadowColor=rgb(0x082d25,.27); shadow.shadowOffset=NSMakeSize(0,-2); [shadow set];
-    [rgb(0x143c35,1)setFill];
+    shadow.shadowBlurRadius=7; shadow.shadowColor=rgb(0x051a16,.34); shadow.shadowOffset=NSMakeSize(0,-2.5); [shadow set];
+    [rgb(0x0f2723,0.98)setFill];
     [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(disk,-1,-1)] fill];
     [NSGraphicsContext restoreGraphicsState];
-    [rgb(0x43665c,1)setStroke];
-    NSBezierPath *outer=[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(disk,1.6,1.6)];
-    outer.lineWidth=3; [outer stroke];
+    [rgb(0xa8ebd2,0.18)setStroke];
+    NSBezierPath *rim=[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(disk,-0.5,-0.5)];
+    rim.lineWidth=1.0; [rim stroke];
+    [rgb(0x2d4b43,1)setStroke];
+    NSBezierPath *outer=[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(disk,1.8,1.8)];
+    outer.lineWidth=3.2; [outer stroke];
     if(!self.privacyMode && (available>0||self.busy)){
         NSBezierPath *arc=[NSBezierPath bezierPath];
         CGFloat span=self.busy?90:clamp(available,0,1)*360;
-        [arc appendBezierPathWithArcWithCenter:center radius:r-1.6 startAngle:90 endAngle:90-span clockwise:YES];
-        arc.lineWidth=3.2; arc.lineCapStyle=NSLineCapStyleRound;
-        [(self.busy?rgb(0xffdc90,1):tone)setStroke];[arc stroke];
+        [arc appendBezierPathWithArcWithCenter:center radius:r-1.8 startAngle:90 endAngle:90-span clockwise:YES];
+        arc.lineWidth=3.4; arc.lineCapStyle=NSLineCapStyleRound;
+        [(self.busy?rgb(0xffd782,1):tone)setStroke];[arc stroke];
     }
     [NSGraphicsContext saveGraphicsState];
-    [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(disk,4.6,4.6)]addClip];
+    [[NSBezierPath bezierPathWithOvalInRect:NSInsetRect(disk,4.8,4.8)]addClip];
     if (self.mascot) {
         CGFloat extent=(r-4)*2.40;
         NSAffineTransform *tilt=[NSAffineTransform transform];
@@ -227,8 +235,8 @@ static PipOrb *orb;
     CGFloat width=clamp([label sizeWithAttributes:@{NSFontAttributeName:[NSFont boldSystemFontOfSize:font]}].width+16,40,74);
     NSRect bar=NSMakeRect(38-width/2,3,width,21);
     NSBezierPath *pill=[NSBezierPath bezierPathWithRoundedRect:bar xRadius:10.5 yRadius:10.5];
-    [rgb(0x113a32,1)setFill];[pill fill];[rgb(0xcaf2e2,.9)setStroke];pill.lineWidth=1;[pill stroke];
-    paintText(label,NSMakeRect(bar.origin.x+2,5.5,bar.size.width-4,16),font,NSColor.whiteColor,NSTextAlignmentCenter);
+    [rgb(0x0d2621,0.98)setFill];[pill fill];[rgb(0x9be4c8,0.58)setStroke];pill.lineWidth=1;[pill stroke];
+    paintText(label,NSMakeRect(bar.origin.x+2,5.5,bar.size.width-4,16),font,rgb(0xf4fbf7,1),NSTextAlignmentCenter);
 
     [NSGraphicsContext restoreGraphicsState];
 }

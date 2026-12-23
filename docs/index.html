@@ -630,9 +630,10 @@
       gap: 8px;
     }
     .qp-row {
+      position: relative;
       width: 100%;
       text-align: left;
-      padding: 12px 13px;
+      padding: 12px 13px 12px 15px;
       border-radius: 12px;
       background: rgba(255, 255, 255, 0.03);
       border: 1px solid rgba(255, 255, 255, 0.06);
@@ -646,6 +647,17 @@
     .qp-row[aria-pressed="true"] {
       background: rgba(102, 226, 181, 0.09);
       border-color: rgba(102, 226, 181, 0.40);
+    }
+    .qp-row[aria-pressed="true"]::after {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 2.5px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--mint);
     }
     .qp-row-top {
       display: flex;
