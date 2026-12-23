@@ -24,8 +24,9 @@
 ## 下载与首次打开（`v1.0.0-rc.2`）
 
 前往 **[GitHub Releases](https://github.com/huhappy318-coder/QuotaPip/releases/latest)** 下载：
-- **macOS（Apple Silicon `arm64`）**：`QuotaPip-v1.0.0-rc.2-macos-arm64.dmg` 或 `.zip`
-- **Windows（`x64`）**：`QuotaPip_*_x64-setup.exe`（NSIS）或 `.msi`
+- **macOS（Apple Silicon `arm64`）**：`QuotaPip-v1.0.0-rc.2-macos-arm64.dmg`（4.15 MB）或 `.zip`（3.70 MB）
+- **Windows（`x64`）**：`QuotaPip_1.0.0-rc.2_x64-setup.exe`（NSIS 安装包，约 2.34 MB）
+- **宣传片**：`QuotaPip-v1.0.0-rc.2-launch-promo-16x9.mp4`（1080p，25 秒）
 - **校验文件**：`SHA256SUMS.txt`
 
 > **公测版无签名提示说明**：当前版本未购买商业代码签名证书 / Apple Developer ID 公证。

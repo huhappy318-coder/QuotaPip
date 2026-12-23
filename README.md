@@ -24,8 +24,9 @@
 ## Download (`v1.0.0-rc.2`)
 
 Grab installers and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/huhappy318-coder/QuotaPip/releases/latest)**:
-- **macOS (`arm64`)**: `.dmg` / `.zip`
-- **Windows (`x64`)**: NSIS `.exe` / `.msi`
+- **macOS (`arm64`)**: `QuotaPip-v1.0.0-rc.2-macos-arm64.dmg` (4.15 MB) / `.zip` (3.70 MB)
+- **Windows (`x64`)**: `QuotaPip_1.0.0-rc.2_x64-setup.exe` (NSIS installer, ~2.34 MB)
+- **Launch film**: `QuotaPip-v1.0.0-rc.2-launch-promo-16x9.mp4` (1080p, 25s)
 
 > **Unsigned beta notice**: This release is not yet code-signed with an Apple Developer ID or Windows EV certificate.
 > - **macOS**: Right-click → **Open**, or run `xattr -cr /Applications/QuotaPip.app`.
