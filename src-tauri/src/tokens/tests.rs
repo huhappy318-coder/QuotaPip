@@ -96,6 +96,8 @@ fn incremental_incomplete_lines_rotation_and_model_routing() {
     let mut file = OpenOptions::new().append(true).open(&path).unwrap();
     writeln!(file).unwrap();
     write!(file, "{}{}", ctx("claude-opus-5-5"), event(7, 52, 30)).unwrap();
+    file.flush().unwrap();
+    drop(file);
     for _ in 0..2 {
         let r = h.report(&mut c);
         assert_eq!(r[&Kind::Deepseek].days[6].unwrap().total(), 12);
