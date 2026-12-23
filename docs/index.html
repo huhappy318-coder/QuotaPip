@@ -3,58 +3,127 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>余量獭 · QuotaPip — Windows &amp; macOS 双端轻量 AI 额度悬浮窗</title>
+  <title>余量獭 · QuotaPip — 给下一件事，留点余量</title>
   <meta name="description" content="余量獭 QuotaPip：独立开发者刘橙绿作品（liuchenlu.com）。Windows 与 macOS 双端原生通用，桌面悬浮窗与皮皮悬浮球始终置顶，本机 Token 趋势与一键隐私遮蔽，3.7 MB 零上传。" />
+  <meta name="theme-color" content="#0b1311" />
   <link rel="icon" type="image/svg+xml" href="app.svg" />
   <style>
     :root {
       --bg: #0b1311;
-      --bg-soft: #111c19;
-      --surface: rgba(20, 32, 29, 0.82);
-      --line: rgba(147, 219, 194, 0.16);
-      --line-strong: rgba(102, 226, 181, 0.36);
-      --ink: #f4f8f5;
-      --muted: #a6bbb3;
+      --bg-elevated: #111c19;
+      --bg-canvas: #0e1815;
+      --surface-dark: #13201d;
+      --line-dark: rgba(164, 214, 196, 0.14);
+      --line-dark-strong: rgba(102, 226, 181, 0.34);
+      --ink-dark: #f2f7f4;
+      --muted-dark: #9eb5ac;
+
+      --paper: #f7f6f0;
+      --paper-soft: #efeee6;
+      --line-light: rgba(24, 48, 43, 0.12);
+      --ink-light: #152623;
+      --muted-light: #4a6159;
+
       --sea: #166553;
+      --sea-deep: #0f5646;
       --mint: #66e2b5;
       --amber: #f6bb54;
-      --ivory: #f8f8f3;
-      --ivory-ink: #1c302d;
-      --ivory-muted: #52665f;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --coral: #e5695b;
+
+      --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 22px;
+
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
       -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
       color-scheme: dark;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      background:
-        radial-gradient(ellipse 90% 55% at 72% -8%, rgba(22, 101, 83, 0.34) 0%, rgba(11, 19, 17, 0) 65%),
-        radial-gradient(ellipse 65% 40% at 15% 18%, rgba(102, 226, 181, 0.10) 0%, rgba(11, 19, 17, 0) 60%),
-        var(--bg);
-      color: var(--ink);
-      line-height: 1.55;
-      overflow-x: hidden;
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
     }
+    body {
+      background: var(--bg);
+      color: var(--ink-dark);
+      line-height: 1.6;
+      overflow-x: clip;
+      font-variant-numeric: tabular-nums;
+    }
+    ::selection {
+      background: rgba(102, 226, 181, 0.28);
+      color: #ffffff;
+    }
+    .paper-band ::selection {
+      background: rgba(22, 101, 83, 0.22);
+      color: var(--ink-light);
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: #0b1311; }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(158, 181, 172, 0.28);
+      border-radius: 999px;
+      border: 2px solid #0b1311;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(158, 181, 172, 0.45); }
+
     a { color: inherit; text-decoration: none; }
-    img, video { display: block; max-width: 100%; }
+    button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+    img, video, svg { display: block; max-width: 100%; }
+    code {
+      font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--mint);
+      outline-offset: 3px;
+      border-radius: 6px;
+    }
+    .paper-band :focus-visible {
+      outline-color: var(--sea-deep);
+    }
 
     .container {
       width: 100%;
-      max-width: 1120px;
+      max-width: 1160px;
       margin: 0 auto;
-      padding: 0 24px;
+      padding: 0 28px;
     }
 
-    /* Sticky glass nav */
+    /* Skip link */
+    .skip-link {
+      position: fixed;
+      left: 16px;
+      top: -64px;
+      z-index: 100;
+      padding: 10px 16px;
+      background: var(--mint);
+      color: #0b1311;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+      transition: transform 160ms var(--ease-out);
+    }
+    .skip-link:focus {
+      transform: translateY(80px);
+    }
+
+    /* Sticky translucent header with soft fade edge */
     header {
       position: sticky;
       top: 0;
-      z-index: 40;
+      z-index: 50;
       background: rgba(11, 19, 17, 0.78);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-bottom: 1px solid var(--line);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border-bottom: 1px solid rgba(164, 214, 196, 0.10);
     }
     .nav-inner {
       height: 68px;
@@ -66,434 +135,1534 @@
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: 11px;
+      gap: 10px;
       font-weight: 700;
-      font-size: 17px;
+      font-size: 16px;
       letter-spacing: -0.02em;
       white-space: nowrap;
+      flex-shrink: 0;
     }
-    .brand img { width: 32px; height: 32px; border-radius: 8px; }
-    .brand .sep { color: var(--mint); font-weight: 500; }
+    .brand img {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+    }
+    .brand-en {
+      color: var(--muted-dark);
+      font-weight: 500;
+    }
     nav {
       display: flex;
       align-items: center;
-      gap: 22px;
+      gap: 24px;
       font-size: 14px;
-      color: var(--muted);
+      color: var(--muted-dark);
     }
-    nav a:hover { color: var(--ink); }
-    .nav-cta {
-      padding: 7px 14px;
-      border-radius: 999px;
-      border: 1px solid var(--line-strong);
-      color: var(--mint) !important;
-      font-weight: 600;
+    nav a {
+      transition: color 150ms var(--ease-out);
+      white-space: nowrap;
     }
+    nav a:hover { color: var(--ink-dark); }
 
-    /* Hero */
-    .hero {
-      padding: 72px 0 44px;
-      text-align: center;
+    .nav-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
     }
-    .pill {
+    .lang-switch {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 7px 16px;
+      padding: 3px;
       border-radius: 999px;
-      background: rgba(102, 226, 181, 0.10);
-      border: 1px solid var(--line-strong);
-      color: #a9ecd5;
-      font-size: 13px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--line-dark);
+    }
+    .lang-btn {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
       font-weight: 600;
-      margin-bottom: 24px;
-      flex-wrap: wrap;
+      color: var(--muted-dark);
+      line-height: 1.2;
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), transform 100ms var(--ease-out);
+      white-space: nowrap;
+    }
+    .lang-btn:hover { color: var(--ink-dark); }
+    .lang-btn[aria-pressed="true"] {
+      background: #1d322c;
+      color: var(--ink-dark);
+    }
+    .lang-btn:active { transform: scale(0.95); }
+
+    .nav-dl {
+      display: inline-flex;
+      align-items: center;
       justify-content: center;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--mint);
+      color: #0b1311;
+      font-size: 13px;
+      font-weight: 680;
+      white-space: nowrap;
+      transition: background-color 150ms var(--ease-out), transform 100ms var(--ease-out);
     }
-    .pill strong { color: var(--amber); font-weight: 700; }
-    h1 {
-      font-size: clamp(36px, 6vw, 66px);
-      line-height: 1.08;
-      letter-spacing: -0.04em;
-      font-weight: 780;
-      max-width: 820px;
-      margin: 0 auto 20px;
-    }
-    .hero-sub {
-      font-size: clamp(16px, 2.2vw, 20px);
-      color: var(--muted);
-      max-width: 680px;
-      margin: 0 auto 34px;
-    }
-    .cta-row {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 12px;
-      margin-bottom: 48px;
-    }
+    .nav-dl:hover { background: #7beac2; }
+    .nav-dl:active { transform: scale(0.97); }
+
+    /* Buttons */
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      padding: 13px 26px;
+      gap: 9px;
+      min-height: 46px;
+      padding: 0 22px;
       border-radius: 999px;
       font-size: 15px;
-      font-weight: 650;
-      transition: transform .16s ease, background-color .16s ease, border-color .16s ease;
+      font-weight: 640;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), color 160ms var(--ease-out), transform 100ms var(--ease-out);
     }
-    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: scale(0.97); }
+    .btn svg { width: 17px; height: 17px; flex-shrink: 0; }
     .btn-primary {
       background: var(--mint);
-      color: #0b241d;
-      box-shadow: 0 12px 32px rgba(102, 226, 181, 0.22);
+      color: #0a1411;
     }
+    .btn-primary:hover { background: #7aeac2; }
     .btn-secondary {
-      background: rgba(255, 255, 255, 0.06);
-      color: var(--ink);
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: transparent;
+      color: var(--ink-dark);
+      border: 1px solid var(--line-dark-strong);
     }
-    .btn-ghost {
-      color: var(--muted);
-      border: 1px solid var(--line);
+    .btn-secondary:hover {
+      background: rgba(102, 226, 181, 0.08);
+      border-color: var(--mint);
     }
-    .cinema {
-      position: relative;
-      border-radius: 24px;
-      overflow: hidden;
-      background: #070d0b;
-      border: 1px solid rgba(102, 226, 181, 0.24);
-      box-shadow: 0 40px 100px rgba(0, 0, 0, 0.56);
+    .btn-quiet {
+      color: var(--muted-dark);
+      padding: 0 10px;
+      min-height: 40px;
+      font-size: 14px;
+      font-weight: 560;
     }
-    .cinema video {
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      background: #070d0b;
-    }
-    .cinema-note {
-      margin-top: 14px;
-      font-size: 13px;
-      color: var(--muted);
-    }
+    .btn-quiet:hover { color: var(--ink-dark); }
 
-    /* Sections */
-    section { padding: 72px 0; }
-    .section-head {
-      text-align: center;
-      max-width: 680px;
-      margin: 0 auto 44px;
+    /* Hero — asymmetric 12-col opening */
+    .hero {
+      padding: 64px 0 88px;
+      background:
+        radial-gradient(ellipse 68% 58% at 78% 12%, rgba(22, 101, 83, 0.28) 0%, rgba(11, 19, 17, 0) 68%),
+        var(--bg);
     }
-    .eyebrow {
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      color: var(--mint);
-      text-transform: uppercase;
-      margin-bottom: 10px;
-    }
-    h2 {
-      font-size: clamp(28px, 4vw, 42px);
-      line-height: 1.14;
-      letter-spacing: -0.03em;
-      margin-bottom: 12px;
-    }
-    .section-head p { color: var(--muted); font-size: 16px; }
-
-    /* Stats strip */
-    .stats {
+    .hero-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 16px;
-      margin-top: 32px;
-    }
-    .stat {
-      padding: 22px 20px;
-      border-radius: 20px;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      text-align: center;
-    }
-    .stat strong {
-      display: block;
-      font-size: 30px;
-      letter-spacing: -0.03em;
-      color: var(--mint);
-      font-variant-numeric: tabular-nums;
-      margin-bottom: 4px;
-    }
-    .stat.amber strong { color: var(--amber); }
-    .stat span { font-size: 13px; color: var(--muted); }
-
-    /* Feature cards */
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 20px;
-    }
-    .card {
-      padding: 28px;
-      border-radius: 24px;
-      background: var(--surface);
-      border: 1px solid var(--line);
-    }
-    .card .tag {
-      display: inline-block;
-      padding: 4px 12px;
-      border-radius: 999px;
-      background: rgba(102, 226, 181, 0.12);
-      color: var(--mint);
-      font-size: 12px;
-      font-weight: 650;
-      margin-bottom: 14px;
-    }
-    .card .tag.amber {
-      background: rgba(246, 187, 84, 0.14);
-      color: var(--amber);
-    }
-    .card h3 {
-      font-size: 22px;
-      letter-spacing: -0.02em;
-      margin-bottom: 10px;
-    }
-    .card p {
-      color: var(--muted);
-      font-size: 15px;
-    }
-
-    /* Ivory showcase band */
-    .showcase-band {
-      background: var(--ivory);
-      color: var(--ivory-ink);
-      border-top: 1px solid rgba(28, 48, 45, 0.08);
-      border-bottom: 1px solid rgba(28, 48, 45, 0.08);
-    }
-    .showcase-band .eyebrow { color: var(--sea); }
-    .showcase-band .section-head p { color: var(--ivory-muted); }
-    .shot-grid {
-      display: grid;
-      grid-template-columns: 1.7fr 0.72fr;
-      gap: 24px;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: 44px;
       align-items: center;
     }
-    .shot-frame {
-      border-radius: 22px;
-      overflow: hidden;
-      background: #fff;
-      border: 1px solid rgba(28, 48, 45, 0.10);
-      box-shadow: 0 24px 60px rgba(22, 60, 50, 0.12);
+    .hero-copy h1 {
+      font-size: clamp(36px, 4.7vw, 60px);
+      line-height: 1.07;
+      letter-spacing: -0.04em;
+      font-weight: 760;
+      color: var(--ink-dark);
+      margin-bottom: 20px;
+      text-wrap: balance;
     }
-    .shot-frame img { width: 100%; height: auto; }
+    .hero-lead {
+      font-size: 16.5px;
+      line-height: 1.68;
+      color: var(--muted-dark);
+      max-width: 44ch;
+      margin-bottom: 28px;
+    }
+    .hero-lead strong {
+      color: var(--ink-dark);
+      font-weight: 600;
+    }
+    .hero-lead a {
+      color: var(--amber);
+      border-bottom: 1px solid rgba(246, 187, 84, 0.35);
+      white-space: nowrap;
+      transition: border-color 150ms var(--ease-out);
+    }
+    .hero-lead a:hover { border-color: var(--amber); }
 
-    /* Download cards */
-    .dl-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 20px;
-      margin-bottom: 24px;
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
     }
-    .dl-card {
-      padding: 28px;
-      border-radius: 24px;
-      background: var(--surface);
-      border: 1px solid var(--line);
+    .hero-alt-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      font-size: 13.5px;
+      color: var(--muted-dark);
+      margin-bottom: 22px;
+    }
+    .hero-alt-row a {
+      color: #c5dad2;
+      border-bottom: 1px solid rgba(197, 218, 210, 0.28);
+      padding-bottom: 1px;
+      transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+    }
+    .hero-alt-row a:hover {
+      color: var(--mint);
+      border-color: var(--mint);
+    }
+    .hero-meta-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 16px;
+      font-size: 13px;
+      color: #7d968d;
+      padding-top: 18px;
+      border-top: 1px solid var(--line-dark);
+    }
+    .hero-meta-line span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hero-media {
+      position: relative;
+    }
+    .cinema-frame {
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      background: #070d0b;
+      border: 1px solid var(--line-dark);
+      aspect-ratio: 16 / 9;
+    }
+    .cinema-frame video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .cinema-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      font-size: 13px;
+      color: #829b92;
+    }
+    .cinema-caption a {
+      color: #b7cfc6;
+      transition: color 150ms var(--ease-out);
+      white-space: nowrap;
+    }
+    .cinema-caption a:hover { color: var(--mint); }
+
+    /* Playground — P0 Showstopper */
+    .playground-band {
+      padding: 88px 0 100px;
+      background: var(--bg-elevated);
+      border-top: 1px solid var(--line-dark);
+      border-bottom: 1px solid var(--line-dark);
+    }
+    .band-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 34px;
+    }
+    .band-header h2 {
+      font-size: clamp(28px, 3.6vw, 42px);
+      line-height: 1.12;
+      letter-spacing: -0.035em;
+      font-weight: 720;
+      text-wrap: balance;
+    }
+    .band-header p {
+      font-size: 15.5px;
+      color: var(--muted-dark);
+      max-width: 46ch;
+    }
+
+    .demo-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .ctrl-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 38px;
+      padding: 0 14px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 560;
+      color: var(--muted-dark);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--line-dark);
+      transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 100ms var(--ease-out);
+    }
+    .ctrl-pill svg { width: 15px; height: 15px; }
+    .ctrl-pill:hover {
+      color: var(--ink-dark);
+      border-color: rgba(164, 214, 196, 0.30);
+    }
+    .ctrl-pill[aria-pressed="true"] {
+      background: rgba(102, 226, 181, 0.14);
+      border-color: var(--line-dark-strong);
+      color: var(--mint);
+    }
+    .ctrl-pill.privacy-active[aria-pressed="true"] {
+      background: rgba(246, 187, 84, 0.15);
+      border-color: rgba(246, 187, 84, 0.45);
+      color: var(--amber);
+    }
+    .ctrl-pill:active { transform: scale(0.96); }
+    .demo-status {
+      margin-left: auto;
+      font-size: 13px;
+      color: #829b92;
+    }
+
+    /* Simulated Desktop Canvas */
+    .workspace-stage {
+      position: relative;
+      height: 492px;
+      border-radius: var(--radius-lg);
+      background:
+        radial-gradient(ellipse 60% 70% at 15% 85%, rgba(22, 101, 83, 0.16) 0%, transparent 65%),
+        radial-gradient(ellipse 45% 50% at 88% 18%, rgba(246, 187, 84, 0.08) 0%, transparent 65%),
+        #0a1110;
+      border: 1px solid var(--line-dark);
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Subdued desktop backdrop editor window */
+    .mock-menubar {
+      height: 30px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(17, 28, 25, 0.9);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 12px;
+      color: #89a198;
+    }
+    .mock-menubar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .mock-dots {
+      display: inline-flex;
+      gap: 6px;
+    }
+    .mock-dots i {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: rgba(158, 181, 172, 0.25);
+    }
+    .mock-menubar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 11.5px;
+      color: #b4cbc2;
+    }
+    .mock-tray-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--mint);
+    }
+    .mock-tray-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .mock-editor {
+      display: grid;
+      grid-template-columns: 196px minmax(0, 1fr);
+      height: calc(100% - 30px);
+      opacity: 0.42;
+      pointer-events: none;
+    }
+    .mock-sidebar {
+      border-right: 1px solid rgba(255, 255, 255, 0.05);
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .mock-line {
+      height: 8px;
+      border-radius: 4px;
+      background: rgba(164, 214, 196, 0.14);
+    }
+    .mock-line.short { width: 52%; }
+    .mock-line.mid { width: 74%; }
+    .mock-line.long { width: 92%; }
+    .mock-line.accent { background: rgba(102, 226, 181, 0.26); width: 64%; }
+    .mock-line.amber { background: rgba(246, 187, 84, 0.24); width: 42%; }
+    .mock-code {
+      padding: 26px 32px;
       display: flex;
       flex-direction: column;
       gap: 14px;
     }
-    .dl-card h3 { font-size: 22px; }
-    .dl-card .meta { color: var(--muted); font-size: 14px; }
-    .dl-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
-    .notice {
-      padding: 22px 24px;
-      border-radius: 20px;
-      background: rgba(246, 187, 84, 0.08);
-      border: 1px solid rgba(246, 187, 84, 0.28);
-      color: #e6dfd0;
-      font-size: 14px;
-      line-height: 1.65;
+    .mock-code-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
     }
-    .notice strong { color: var(--amber); }
-    .notice code {
-      background: rgba(0, 0, 0, 0.35);
-      padding: 2px 7px;
+    .mock-ln {
+      width: 18px;
+      font-size: 11px;
+      color: rgba(158, 181, 172, 0.35);
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      text-align: right;
+    }
+    .mock-hint-chip {
+      position: absolute;
+      right: 24px;
+      bottom: 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: #88a299;
+      pointer-events: none;
+    }
+    .mock-hint-chip svg {
+      width: 14px;
+      height: 14px;
+      color: var(--mint);
+    }
+
+    /* Real-feel Floating Window inside playground */
+    .qp-window {
+      position: absolute;
+      top: 56px;
+      left: 44px;
+      width: 344px;
+      max-width: calc(100% - 32px);
+      border-radius: 18px;
+      background: rgba(18, 30, 27, 0.94);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border: 1px solid rgba(154, 214, 193, 0.22);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+      padding: 16px;
+      color: var(--ink-dark);
+      transition: opacity 220ms var(--ease-out);
+      z-index: 4;
+    }
+    .qp-window.is-dim { opacity: 0.62; }
+    .qp-window.is-dim:hover { opacity: 1; }
+
+    .qp-win-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .qp-win-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 680;
+      letter-spacing: -0.01em;
+    }
+    .qp-win-brand img {
+      width: 22px;
+      height: 22px;
       border-radius: 6px;
-      font-size: 13px;
-      color: #a9ecd5;
-      word-break: break-all;
+    }
+    .qp-win-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .qp-icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted-dark);
+      transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 100ms var(--ease-out);
+    }
+    .qp-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--ink-dark);
+    }
+    .qp-icon-btn[aria-pressed="true"] {
+      background: rgba(246, 187, 84, 0.16);
+      color: var(--amber);
+    }
+    .qp-icon-btn:active { transform: scale(0.92); }
+    .qp-icon-btn svg { width: 15px; height: 15px; }
+
+    .qp-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .qp-row {
+      width: 100%;
+      text-align: left;
+      padding: 12px 13px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), transform 100ms var(--ease-out);
+    }
+    .qp-row:hover {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(154, 214, 193, 0.22);
+    }
+    .qp-row:active { transform: scale(0.985); }
+    .qp-row[aria-pressed="true"] {
+      background: rgba(102, 226, 181, 0.09);
+      border-color: rgba(102, 226, 181, 0.40);
+    }
+    .qp-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+    }
+    .qp-row-name {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13.5px;
+      font-weight: 620;
+    }
+    .qp-pin-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: transparent;
+      border: 1.5px solid rgba(158, 181, 172, 0.45);
+      transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+    }
+    .qp-row[aria-pressed="true"] .qp-pin-dot {
+      background: var(--mint);
+      border-color: var(--mint);
+    }
+    .qp-row-value {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .qp-row-value.amber { color: var(--amber); }
+    .qp-row-value.mint { color: var(--mint); }
+    .qp-row-value.sea { color: #8adbc0; }
+    .qp-bar-track {
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      margin-bottom: 6px;
+    }
+    .qp-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 320ms var(--ease-out);
+    }
+    .qp-bar-fill.amber { background: var(--amber); }
+    .qp-bar-fill.mint { background: var(--mint); }
+    .qp-bar-fill.sea { background: #4cb493; }
+    .qp-row-sub {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #88a299;
+    }
+    .qp-win-foot {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: #809a91;
+    }
+
+    /* Interactive Draggable Pip Orb */
+    .pip-orb {
+      position: absolute;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      background: rgba(16, 28, 25, 0.94);
+      border: 1px solid rgba(154, 214, 193, 0.30);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      touch-action: none;
+      z-index: 8;
+      transform: translate3d(0, 0, 0);
+      transition: left 360ms var(--ease-out), top 360ms var(--ease-out), width 200ms var(--ease-out), height 200ms var(--ease-out), opacity 220ms var(--ease-out), transform 120ms var(--ease-out);
+    }
+    .pip-orb:hover { border-color: rgba(102, 226, 181, 0.55); }
+    .pip-orb.is-dragging {
+      cursor: grabbing;
+      transition: width 200ms var(--ease-out), height 200ms var(--ease-out), opacity 220ms var(--ease-out);
+      transform: scale(1.04);
+    }
+    .pip-orb.is-dim { opacity: 0.48; }
+    .pip-orb.is-dim:hover,
+    .pip-orb.is-dragging { opacity: 1; }
+    .pip-orb.is-compact {
+      width: 72px;
+      height: 72px;
+    }
+    .pip-orb svg.ring {
+      position: absolute;
+      inset: 4px;
+      width: calc(100% - 8px);
+      height: calc(100% - 8px);
+      transform: rotate(-90deg);
+      pointer-events: none;
+    }
+    .pip-orb .ring-bg {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.10);
+      stroke-width: 5.5;
+    }
+    .pip-orb .ring-fg {
+      fill: none;
+      stroke: var(--amber);
+      stroke-width: 5.5;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 320ms var(--ease-out), stroke 220ms var(--ease-out);
+    }
+    .pip-orb-content {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      pointer-events: none;
+      line-height: 1.1;
+    }
+    .pip-orb-num {
+      font-size: 19px;
+      font-weight: 760;
+      letter-spacing: -0.03em;
+      color: var(--ink-dark);
+    }
+    .pip-orb.is-compact .pip-orb-num { font-size: 15px; }
+    .pip-orb-lbl {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted-dark);
+      margin-top: 2px;
+    }
+    .pip-orb.is-compact .pip-orb-lbl { font-size: 8.5px; }
+
+    /* Warm Ivory Paper Band — Editorial Contrast */
+    .paper-band {
+      background: var(--paper);
+      color: var(--ink-light);
+      padding: 100px 0;
+    }
+    .editorial-split {
+      display: grid;
+      grid-template-columns: minmax(0, 4.4fr) minmax(0, 7.6fr);
+      gap: 48px;
+      align-items: center;
+      margin-bottom: 104px;
+    }
+    .editorial-split.reverse {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    }
+    .editorial-copy h2 {
+      font-size: clamp(27px, 3.2vw, 38px);
+      line-height: 1.14;
+      letter-spacing: -0.035em;
+      font-weight: 740;
+      margin-bottom: 16px;
+      text-wrap: balance;
+    }
+    .editorial-copy p {
+      font-size: 15.5px;
+      line-height: 1.7;
+      color: var(--muted-light);
+      margin-bottom: 22px;
+      max-width: 44ch;
+    }
+    .feature-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .feature-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      font-size: 14.5px;
+      color: #253d38;
+      line-height: 1.55;
+    }
+    .feature-list svg {
+      width: 18px;
+      height: 18px;
+      color: var(--sea-deep);
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .shot-wide-frame {
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      background: #e9e8de;
+      border: 1px solid var(--line-light);
+    }
+    .shot-wide-frame img {
+      width: 100%;
+      height: auto;
+    }
+
+    .tokens-stage {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 36px 24px;
+      border-radius: var(--radius-lg);
+      background: var(--paper-soft);
+      border: 1px solid var(--line-light);
+    }
+    .tokens-device {
+      width: 100%;
+      max-width: 318px;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 22px 48px rgba(21, 38, 35, 0.14);
+      background: #ffffff;
+    }
+    .tokens-device img {
+      width: 100%;
+      height: auto;
+    }
+
+    /* Privacy Boundary Matrix — clean hairline architecture */
+    .boundary-section {
+      padding-top: 72px;
+      border-top: 1px solid var(--line-light);
+    }
+    .boundary-head {
+      max-width: 580px;
+      margin-bottom: 36px;
+    }
+    .boundary-head h2 {
+      font-size: clamp(27px, 3.2vw, 38px);
+      line-height: 1.14;
+      letter-spacing: -0.035em;
+      font-weight: 740;
+      margin-bottom: 12px;
+    }
+    .boundary-head p {
+      font-size: 15.5px;
+      color: var(--muted-light);
+    }
+    .boundary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 32px;
+    }
+    .boundary-col {
+      padding-top: 18px;
+      border-top: 2px solid var(--sea-deep);
+    }
+    .boundary-col.never { border-top-color: #b4473c; }
+    .boundary-col.local { border-top-color: #2d4741; }
+    .boundary-col-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      color: var(--ink-light);
+    }
+    .boundary-col-title svg {
+      width: 18px;
+      height: 18px;
+      color: var(--sea-deep);
+    }
+    .boundary-col.never .boundary-col-title svg { color: #b4473c; }
+    .boundary-col.local .boundary-col-title svg { color: #2d4741; }
+    .boundary-col ul {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .boundary-col li {
+      font-size: 14.5px;
+      color: #364e48;
+      line-height: 1.55;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(24, 48, 43, 0.08);
+    }
+    .boundary-col li:last-child { border-bottom: 0; padding-bottom: 0; }
+
+    /* Download Hub — Dark Lagoon Band */
+    .download-band {
+      padding: 96px 0 88px;
+      background:
+        radial-gradient(ellipse 65% 50% at 20% 95%, rgba(22, 101, 83, 0.24) 0%, transparent 65%),
+        var(--bg);
+      color: var(--ink-dark);
+    }
+    .dl-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      margin-bottom: 36px;
+    }
+    .dl-card {
+      min-width: 0;
+      padding: 28px;
+      border-radius: var(--radius-lg);
+      background: var(--surface-dark);
+      border: 1px solid var(--line-dark);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 22px;
+      transition: border-color 180ms var(--ease-out);
+    }
+    .dl-card.is-recommended {
+      border-color: var(--line-dark-strong);
+      background: #142621;
+    }
+    .dl-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .dl-os-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+    .dl-os-title svg { width: 22px; height: 22px; color: var(--mint); }
+    .dl-meta {
+      font-size: 14px;
+      color: var(--muted-dark);
+      line-height: 1.55;
+    }
+    .dl-rec-label {
+      font-size: 12px;
+      font-weight: 650;
+      color: var(--mint);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line-dark-strong);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .dl-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .dl-sub-link {
+      font-size: 14px;
+      color: #b7cfc6;
+      border-bottom: 1px solid rgba(183, 207, 198, 0.30);
+      padding-bottom: 1px;
+      transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+    }
+    .dl-sub-link:hover {
+      color: var(--mint);
+      border-color: var(--mint);
+    }
+
+    /* Friendly 2-column First Launch Steps */
+    .launch-guide {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px;
+      padding: 26px 28px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--line-dark);
+      margin-bottom: 20px;
+    }
+    .guide-col {
+      min-width: 0;
+    }
+    .guide-col h3 {
+      font-size: 15px;
+      font-weight: 680;
+      margin-bottom: 8px;
+      color: var(--ink-dark);
+    }
+    .guide-col p {
+      font-size: 13.5px;
+      color: var(--muted-dark);
+      line-height: 1.62;
+      margin-bottom: 12px;
+    }
+    .cmd-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
+      max-width: 100%;
+      padding: 8px 10px 8px 14px;
+      border-radius: var(--radius-sm);
+      background: #0a1210;
+      border: 1px solid var(--line-dark);
+    }
+    .cmd-box code {
+      min-width: 0;
+      flex: 1 1 auto;
+      font-size: 12.5px;
+      color: #d7ebe3;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(102, 226, 181, 0.12);
+      color: var(--mint);
+      font-size: 12.5px;
+      font-weight: 640;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), transform 100ms var(--ease-out);
+    }
+    .copy-btn:hover { background: rgba(102, 226, 181, 0.22); }
+    .copy-btn:active { transform: scale(0.95); }
+    .copy-btn.is-copied {
+      background: var(--mint);
+      color: #0b1311;
+    }
+    .copy-btn svg { width: 14px; height: 14px; }
+
+    .verify-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 24px;
+      font-size: 13.5px;
+      color: #849e95;
+      padding-top: 8px;
+    }
+    .verify-strip a {
+      color: #c2dad1;
+      border-bottom: 1px solid rgba(194, 218, 209, 0.26);
+      padding-bottom: 1px;
+      transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+    }
+    .verify-strip a:hover {
+      color: var(--mint);
+      border-color: var(--mint);
     }
 
     /* Footer */
     footer {
-      border-top: 1px solid var(--line);
-      padding: 40px 0 56px;
-      color: var(--muted);
+      border-top: 1px solid var(--line-dark);
+      padding: 36px 0 44px;
+      background: #09100e;
       font-size: 14px;
+      color: #849e95;
     }
     .footer-inner {
       display: flex;
       flex-wrap: wrap;
-      justify-content: space-between;
       align-items: center;
-      gap: 16px;
+      justify-content: space-between;
+      gap: 16px 24px;
     }
-    .footer-links { display: flex; flex-wrap: wrap; gap: 20px; }
+    .footer-brand {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .footer-brand strong {
+      color: var(--ink-dark);
+      font-weight: 660;
+    }
+    .footer-tagline {
+      font-size: 13px;
+      color: #748e85;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 20px;
+    }
+    .footer-links a {
+      transition: color 150ms var(--ease-out);
+    }
     .footer-links a:hover { color: var(--mint); }
-    .author-link { color: var(--amber); font-weight: 650; }
-    .site-link { color: var(--mint); font-weight: 650; }
+    .footer-author { color: var(--amber); font-weight: 620; }
+    .footer-site { color: var(--mint); font-weight: 620; }
 
-    @media (max-width: 860px) {
-      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid-2, .dl-grid, .shot-grid { grid-template-columns: 1fr; }
-      nav a.hide-sm { display: none; }
-      .hero { padding: 48px 0 32px; }
-      section { padding: 52px 0; }
+    /* Subtle reveal motion */
+    .reveal {
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 340ms var(--ease-out), transform 340ms var(--ease-out);
+    }
+    .reveal.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Responsive */
+    @media (max-width: 980px) {
+      .hero-grid,
+      .editorial-split,
+      .editorial-split.reverse {
+        grid-template-columns: 1fr;
+        gap: 32px;
+      }
+      .editorial-split.reverse .tokens-stage { order: 2; }
+      .editorial-split.reverse .editorial-copy { order: 1; }
+      .boundary-grid { grid-template-columns: 1fr; gap: 24px; }
+      .dl-grid,
+      .launch-guide { grid-template-columns: 1fr; }
+      .mock-editor { grid-template-columns: 112px minmax(0, 1fr); }
+    }
+
+    @media (max-width: 720px) {
+      .container { padding: 0 20px; }
+      nav.main-nav { display: none; }
+      .nav-inner { height: 62px; }
+      .brand-en { display: none; }
+      .nav-dl, .lang-btn { min-height: 40px; }
+      .nav-dl { padding: 0 14px; }
+
+      .hero { padding: 34px 0 56px; }
+      .hero-grid { gap: 26px; }
+      .hero-copy h1 { font-size: clamp(32px, 9.2vw, 44px); margin-bottom: 14px; }
+      .hero-lead { font-size: 15px; margin-bottom: 22px; }
+      .hero-actions { margin-bottom: 14px; }
+      .hero-actions .btn { width: 100%; }
+      .hero-alt-row { margin-bottom: 16px; }
+
+      .playground-band { padding: 56px 0 64px; }
+      .band-header { margin-bottom: 22px; }
+      .demo-status { margin-left: 0; width: 100%; }
+      .ctrl-pill { min-height: 42px; }
+
+      .workspace-stage { height: 590px; }
+      .mock-sidebar { display: none; }
+      .mock-editor { grid-template-columns: 1fr; }
+      .qp-window {
+        top: 46px;
+        left: 14px;
+        width: calc(100% - 28px);
+        max-width: none;
+        padding: 13px;
+      }
+      .qp-row { padding: 10px 11px; }
+      .mock-hint-chip {
+        left: 18px;
+        right: auto;
+        bottom: 44px;
+        max-width: calc(100% - 140px);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+
+      .paper-band { padding: 64px 0; }
+      .editorial-split { margin-bottom: 64px; }
+      .download-band { padding: 64px 0 56px; }
+      .dl-card { padding: 22px; }
+      .launch-guide { padding: 20px; }
+      .cmd-box {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 12px;
+      }
+      .cmd-box code {
+        font-size: 11.5px;
+        white-space: normal;
+        word-break: break-all;
+      }
+      .copy-btn {
+        justify-content: center;
+        min-height: 40px;
+      }
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+      header,
+      .qp-window {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background: #0d1614;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+      .reveal {
+        opacity: 1 !important;
+        transform: none !important;
+      }
     }
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#main-content" data-i18n="skip">跳到主要内容</a>
+
   <header>
     <div class="container nav-inner">
-      <a class="brand" href="#top">
-        <img src="app.svg" alt="QuotaPip" />
-        <span>余量獭<span class="sep"> · </span>QuotaPip</span>
+      <a class="brand" href="#top" aria-label="余量獭 QuotaPip">
+        <img src="app.svg" alt="余量獭 QuotaPip 图标" width="30" height="30" />
+        <span data-i18n="brandName">余量獭</span>
+        <span class="brand-en">QuotaPip</span>
       </a>
-      <nav>
-        <a class="hide-sm" href="#promo">宣传片</a>
-        <a class="hide-sm" href="#features">悬浮窗与特性</a>
-        <a class="hide-sm" href="#download">下载</a>
-        <a class="hide-sm" href="https://liuchenlu.com" target="_blank" rel="noopener">liuchenlu.com</a>
-        <a class="nav-cta" href="https://github.com/huhappy318-coder/QuotaPip" target="_blank" rel="noopener">GitHub</a>
+
+      <nav class="main-nav" aria-label="主导航">
+        <a href="#playground" data-i18n="navPlayground">悬浮窗体验</a>
+        <a href="#boundaries" data-i18n="navPrivacy">隐私边界</a>
+        <a href="#download" data-i18n="navDownload">下载</a>
+        <a href="https://liuchenlu.com" target="_blank" rel="noopener">liuchenlu.com</a>
       </nav>
+
+      <div class="nav-controls">
+        <div class="lang-switch" role="group" aria-label="语言切换">
+          <button type="button" class="lang-btn" data-lang="zh" aria-pressed="true">中文</button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+        </div>
+        <a class="nav-dl" href="#download" data-i18n="navCta">下载</a>
+      </div>
     </div>
   </header>
 
-  <main id="top">
-    <section class="hero">
-      <div class="container">
-        <div class="pill">
-          <span>v1.0.0-rc.2</span>
-          <span>·</span>
-          <span>Windows &amp; macOS 双端原生通用</span>
-          <span>·</span>
-          <span>开发者 <strong>刘橙绿</strong></span>
-        </div>
-        <h1>把所有 AI 额度，<br />收回桌面一瞥。</h1>
-        <p class="hero-sub">
-          专为 AI 工具重度用户打造的桌面悬浮窗伴侣。主打<strong>始终置顶悬浮窗</strong>与<strong>皮皮悬浮球</strong>，写代码不切屏，实时看清套餐剩余、钱包余额与 5 小时紧约束提醒。
-        </p>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="#download">下载 Windows / macOS 版</a>
-          <a class="btn btn-secondary" href="https://github.com/huhappy318-coder/QuotaPip/releases/latest" target="_blank" rel="noopener">前往 GitHub Releases</a>
-          <a class="btn btn-ghost" href="https://liuchenlu.com" target="_blank" rel="noopener">访问开发者网站 liuchenlu.com</a>
+  <main id="main-content">
+    <!-- Hero: Asymmetric 12-col split -->
+    <section class="hero" id="top">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 data-i18n-html="heroTitle">把所有 AI 额度，<br />收回桌面一瞥。</h1>
+          <p class="hero-lead" data-i18n-html="heroLead">
+            专为重度 AI 用户打造的原生桌面悬浮窗。<strong>Windows 与 macOS 双端通用</strong>，始终置顶不打断心流。由独立开发者 <a href="https://liuchenlu.com" target="_blank" rel="noopener">刘橙绿</a> 设计并维护。
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary" id="hero-primary-dl" href="https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.0.0-rc.2/QuotaPip-v1.0.0-rc.2-macos-arm64.dmg">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>
+              </svg>
+              <span id="hero-dl-label">下载 macOS 版 (.dmg)</span>
+            </a>
+            <a class="btn btn-secondary" href="#playground" data-i18n="heroTryBtn">试玩悬浮球</a>
+          </div>
+
+          <div class="hero-alt-row">
+            <a id="hero-alt-os-link" href="https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.0.0-rc.2/QuotaPip_1.0.0-rc.2_x64-setup.exe">Windows 版 (.exe)</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/huhappy318-coder/QuotaPip" target="_blank" rel="noopener" data-i18n="heroSourceLink">GitHub 源码</a>
+          </div>
+
+          <div class="hero-meta-line" aria-label="关键规格">
+            <span data-i18n="metaVersion">v1.0.0-rc.2 公开预览</span>
+            <span data-i18n="metaSize">安装包约 2.3–4.1 MB</span>
+            <span data-i18n="metaZero">零云端账号 · 零上传</span>
+          </div>
         </div>
 
-        <div class="cinema" id="promo">
-          <video src="promo.mp4" poster="poster.jpg" controls playsinline preload="metadata"></video>
-        </div>
-        <p class="cinema-note">25 秒产品宣传片 · 含真实 2x 界面演示（100% 合成数据）</p>
-
-        <div class="stats">
-          <div class="stat">
-            <strong>Win · Mac</strong>
-            <span>双端原生独立安装包</span>
+        <div class="hero-media">
+          <div class="cinema-frame">
+            <video src="promo.mp4" poster="poster.jpg" controls playsinline preload="metadata" aria-label="余量獭 QuotaPip 25 秒产品宣传片"></video>
           </div>
-          <div class="stat amber">
-            <strong>悬浮置顶</strong>
-            <span>桌面悬浮窗 + 皮皮悬浮球</span>
-          </div>
-          <div class="stat">
-            <strong>3.7 MB</strong>
-            <span>常驻约 25 MB · 闲置 0% CPU</span>
-          </div>
-          <div class="stat">
-            <strong>0 上传</strong>
-            <span>无云端账号 · 无遥测</span>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="features">
-      <div class="container">
-        <div class="section-head">
-          <div class="eyebrow">Core Capabilities</div>
-          <h2>为不打断心流而设计</h2>
-          <p>订阅百分比、按量钱包余额、到期赠额与本机 Token 趋势，收敛在一个安静的桌面角落。</p>
-        </div>
-        <div class="grid-2">
-          <article class="card">
-            <span class="tag amber">核心亮点 · 悬浮窗模式</span>
-            <h3>桌面悬浮窗 &amp; 皮皮悬浮球</h3>
-            <p>始终置顶于编辑器、浏览器与文档之上，写代码不用来回切窗口。支持三档尺寸、边缘吸附、闲置淡化、滚轮切账号与全屏演示自动避让。</p>
-          </article>
-          <article class="card">
-            <span class="tag">多池同屏 · 瓶颈优先</span>
-            <h3>主流 AI 服务统一一瞥</h3>
-            <p>支持 Codex、Antigravity、SuperGrok（macOS 实验性）、MiniMax（中/国际）、DeepSeek、Kimi（中/国际）、SiliconFlow（中/国际）、OpenRouter 及手填赠额。</p>
-          </article>
-          <article class="card">
-            <span class="tag">仅本机统计</span>
-            <h3>7 天 / 30 天 Token 趋势</h3>
-            <p>仅读取本机计量字段、绝不触碰对话正文。支持中文万/亿简写与精确整数一键切换、按项目分布明细与防公式注入的 CSV 导出。</p>
-          </article>
-          <article class="card">
-            <span class="tag">隐私与安全</span>
-            <h3>一键遮蔽 · 钥匙串存储</h3>
-            <p>投屏录课按下快捷键 <code>⇧⌥⌘P</code>（或顶栏眼睛图标）瞬间遮蔽界面、浮球、托盘与通知中的所有数字；API 密钥仅存系统钥匙串，不离开本机。</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section class="showcase-band">
-      <div class="container">
-        <div class="section-head">
-          <div class="eyebrow">Real Interface</div>
-          <h2>真实界面预览</h2>
-          <p>浅色 / 深色双主题、中英文双语自动适配，所有示例均为合成数据。</p>
-        </div>
-        <div class="shot-grid">
-          <div class="shot-frame">
-            <img src="preview.png" alt="QuotaPip 欢迎页、中文浅色总览与英文深色总览" />
-          </div>
-          <div class="shot-frame">
-            <img src="tokens-zh.png" alt="QuotaPip 本机 Token 用量趋势中文视图" />
+          <div class="cinema-caption">
+            <span data-i18n="promoCaption">25 秒产品宣传片 · 2× 真实界面演示（100% 合成数据）</span>
+            <a href="https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.0.0-rc.2/QuotaPip-v1.0.0-rc.2-launch-promo-16x9.mp4" data-i18n="promoHd">1080p 原片</a>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="download">
+    <!-- P0 Interactive Floating Window & Draggable Pip Orb Playground -->
+    <section class="playground-band" id="playground">
       <div class="container">
-        <div class="section-head">
-          <div class="eyebrow">Download · v1.0.0-rc.2</div>
-          <h2>立即下载体验</h2>
-          <p>所有公开构建均由 GitHub Actions 自动编译并附带 <code>SHA256SUMS.txt</code> 校验文件。</p>
+        <div class="band-header reveal">
+          <div>
+            <h2 data-i18n="pgTitle">桌面悬浮窗与皮皮悬浮球，亲手试一下</h2>
+          </div>
+          <p data-i18n="pgSub">点击悬浮窗任意账户行即可切换置顶焦点；拖住右侧皮皮悬浮球松手，体验顺滑磁吸贴边。</p>
         </div>
 
-        <div class="dl-grid">
-          <div class="dl-card">
-            <h3>macOS（Apple Silicon · arm64）</h3>
-            <p class="meta">支持 macOS 12.0+ · 原生 AppKit 悬浮球与菜单栏 · 约 3.7–4.3 MB</p>
-            <div class="dl-actions">
-              <a class="btn btn-primary" href="https://github.com/huhappy318-coder/QuotaPip/releases/latest" target="_blank" rel="noopener">下载 .dmg / .zip</a>
+        <div class="demo-controls" role="toolbar" aria-label="悬浮窗演示控制">
+          <button type="button" class="ctrl-pill privacy-active" id="ctrl-privacy" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span data-i18n="ctrlPrivacy">隐私遮蔽 (P)</span>
+          </button>
+
+          <button type="button" class="ctrl-pill" id="ctrl-compact" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span data-i18n="ctrlCompact">小号球体</span>
+          </button>
+
+          <button type="button" class="ctrl-pill" id="ctrl-dim" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+            <span data-i18n="ctrlDim">闲置淡化</span>
+          </button>
+
+          <button type="button" class="ctrl-pill" id="ctrl-reset">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
+            </svg>
+            <span data-i18n="ctrlReset">复位</span>
+          </button>
+
+          <span class="demo-status" id="demo-status" aria-live="polite"></span>
+        </div>
+
+        <div class="workspace-stage" id="workspace-stage">
+          <div class="mock-menubar" aria-hidden="true">
+            <div class="mock-menubar-left">
+              <span class="mock-dots"><i></i><i></i><i></i></span>
+              <span>workspace.ts — Editor</span>
+            </div>
+            <div class="mock-menubar-right">
+              <span class="mock-tray-pill"><i class="mock-tray-dot"></i><span id="tray-readout">Codex 24%</span></span>
+              <span>18:42</span>
             </div>
           </div>
-          <div class="dl-card">
-            <h3>Windows（x64 · Windows 10/11）</h3>
-            <p class="meta">原生系统托盘与独立安装包 · 提供 NSIS <code>.exe</code></p>
+
+          <div class="mock-editor" aria-hidden="true">
+            <div class="mock-sidebar">
+              <div class="mock-line accent"></div>
+              <div class="mock-line mid"></div>
+              <div class="mock-line short"></div>
+              <div class="mock-line long"></div>
+              <div class="mock-line mid"></div>
+              <div class="mock-line short"></div>
+              <div class="mock-line amber"></div>
+              <div class="mock-line mid"></div>
+            </div>
+            <div class="mock-code">
+              <div class="mock-code-row"><span class="mock-ln">12</span><div class="mock-line accent" style="width:38%"></div></div>
+              <div class="mock-code-row"><span class="mock-ln">13</span><div class="mock-line long" style="width:58%"></div></div>
+              <div class="mock-code-row"><span class="mock-ln">14</span><div class="mock-line mid" style="width:46%"></div></div>
+              <div class="mock-code-row"><span class="mock-ln">15</span><div class="mock-line amber" style="width:30%"></div></div>
+              <div class="mock-code-row"><span class="mock-ln">16</span><div class="mock-line long" style="width:62%"></div></div>
+              <div class="mock-code-row"><span class="mock-ln">17</span><div class="mock-line mid" style="width:50%"></div></div>
+              <div class="mock-code-row"><span class="mock-ln">18</span><div class="mock-line short" style="width:28%"></div></div>
+              <div class="mock-code-row"><span class="mock-ln">19</span><div class="mock-line long" style="width:54%"></div></div>
+            </div>
+          </div>
+
+          <!-- Simulated QuotaPip Floating Window -->
+          <div class="qp-window" id="qp-window" role="region" aria-label="QuotaPip 交互式悬浮窗示例">
+            <div class="qp-win-head">
+              <div class="qp-win-brand">
+                <img src="app.svg" alt="" width="22" height="22" />
+                <span data-i18n="winTitle">余量獭</span>
+              </div>
+              <div class="qp-win-actions">
+                <button type="button" class="qp-icon-btn" id="win-privacy-btn" aria-pressed="false" aria-label="切换隐私遮蔽">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="qp-rows" id="qp-rows">
+              <button type="button" class="qp-row" data-id="codex" aria-pressed="true">
+                <div class="qp-row-top">
+                  <span class="qp-row-name"><i class="qp-pin-dot"></i><span>Codex</span></span>
+                  <span class="qp-row-value amber" data-value-el="codex">24%</span>
+                </div>
+                <div class="qp-bar-track"><div class="qp-bar-fill amber" style="width: 24%"></div></div>
+                <div class="qp-row-sub">
+                  <span data-i18n="rowCodexPool">5 小时窗口</span>
+                  <span data-sub-el="codex">1h 42m 重置</span>
+                </div>
+              </button>
+
+              <button type="button" class="qp-row" data-id="antigravity" aria-pressed="false">
+                <div class="qp-row-top">
+                  <span class="qp-row-name"><i class="qp-pin-dot"></i><span>Antigravity</span></span>
+                  <span class="qp-row-value mint" data-value-el="antigravity">86%</span>
+                </div>
+                <div class="qp-bar-track"><div class="qp-bar-fill mint" style="width: 86%"></div></div>
+                <div class="qp-row-sub">
+                  <span data-i18n="rowAgPool">周额度池</span>
+                  <span data-sub-el="antigravity">5d 11h 重置</span>
+                </div>
+              </button>
+
+              <button type="button" class="qp-row" data-id="deepseek" aria-pressed="false">
+                <div class="qp-row-top">
+                  <span class="qp-row-name"><i class="qp-pin-dot"></i><span>DeepSeek</span></span>
+                  <span class="qp-row-value sea" data-value-el="deepseek">¥48.60</span>
+                </div>
+                <div class="qp-bar-track"><div class="qp-bar-fill sea" style="width: 68%"></div></div>
+                <div class="qp-row-sub">
+                  <span data-i18n="rowDsPool">按量钱包余额</span>
+                  <span data-sub-el="deepseek">本机缓存 · 合成数据</span>
+                </div>
+              </button>
+            </div>
+
+            <div class="qp-win-foot">
+              <span data-i18n="winFootTip">点击行可置顶至悬浮球</span>
+              <span data-i18n="winFootSynthetic">合成数据</span>
+            </div>
+          </div>
+
+          <!-- Draggable Edge-Snapping Pip Orb -->
+          <div class="pip-orb" id="pip-orb" role="button" tabindex="0" aria-label="可拖拽吸附的皮皮悬浮球，方向键也可移动">
+            <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+              <circle class="ring-bg" cx="50" cy="50" r="42" />
+              <circle class="ring-fg" id="pip-ring" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="200.56" />
+            </svg>
+            <div class="pip-orb-content">
+              <span class="pip-orb-num" id="pip-orb-num">24%</span>
+              <span class="pip-orb-lbl" id="pip-orb-lbl">Codex</span>
+            </div>
+          </div>
+
+          <div class="mock-hint-chip" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 9l-3 3 3 3"/><path d="M19 9l3 3-3 3"/><path d="M2 12h20"/>
+            </svg>
+            <span data-i18n="stageHint">拖拽右侧悬浮球，松手自动贴边</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Warm Ivory Paper Band: Real Visuals & Data Boundaries -->
+    <section class="paper-band" id="interface">
+      <div class="container">
+        <!-- Asymmetric A: Multi-pool real interface -->
+        <div class="editorial-split reveal">
+          <div class="editorial-copy">
+            <h2 data-i18n="secATitle">多池同屏，先看最紧的那一条。</h2>
+            <p data-i18n="secADesc">把订阅百分比、5 小时紧约束窗口、按量钱包余额与手填赠额收进同一个安静界面。浅色与深色双主题、中英文自动跟随系统。</p>
+            <ul class="feature-list">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span data-i18n="secALi1">5 小时窗口与重置倒计时同框显示，避免写到一半突然断粮。</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+                <span data-i18n="secALi2">覆盖 Codex、Antigravity、DeepSeek、Kimi、MiniMax、SiliconFlow、OpenRouter 与 SuperGrok。</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7l8-4Z"/></svg>
+                <span data-i18n="secALi3">支持快捷键 ⇧⌥⌘P 一键隐私遮蔽，投屏录课同时隐藏浮球、托盘与通知数字。</span>
+              </li>
+            </ul>
+          </div>
+          <div class="shot-wide-frame">
+            <img src="preview.png" alt="余量獭 QuotaPip 欢迎页、中文浅色与英文深色界面预览" width="2632" height="1408" />
+          </div>
+        </div>
+
+        <!-- Asymmetric B: Token Trend with bilingual screenshot swap -->
+        <div class="editorial-split reverse reveal">
+          <div class="tokens-stage">
+            <div class="tokens-device">
+              <img id="tokens-shot" src="tokens-zh.png" alt="余量獭 QuotaPip 本机 7 天与 30 天 Token 用量趋势" width="388" height="594" />
+            </div>
+          </div>
+          <div class="editorial-copy">
+            <h2 data-i18n="secBTitle">本机 Token 趋势，看得见消耗节奏。</h2>
+            <p data-i18n="secBDesc">无需绑定任何第三方后台，直接在本机汇总近 7 天与 30 天的 Token 用量变化。数据留在自己的硬盘里。</p>
+            <ul class="feature-list">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M14 7h7v7"/></svg>
+                <span data-i18n="secBLi1">支持中文万 / 亿简写与精确整数一键切换，按项目分布清晰可查。</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+                <span data-i18n="secBLi2">内置防公式注入的 CSV 导出，方便做月度复盘与成本核算。</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- C: Transparent Data Boundary Matrix -->
+        <div class="boundary-section reveal" id="boundaries">
+          <div class="boundary-head">
+            <h2 data-i18n="boundTitle">透明的数据边界</h2>
+            <p data-i18n="boundSub">桌面工具碰的往往是你的主力账号。下面这张表写清余量獭读什么、不读什么、联网去哪儿。</p>
+          </div>
+
+          <div class="boundary-grid">
+            <div class="boundary-col">
+              <div class="boundary-col-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                <span data-i18n="bCol1Title">读取什么</span>
+              </div>
+              <ul>
+                <li data-i18n="bCol1I1">你主动配置的服务官方余额与额度窗口接口。</li>
+                <li data-i18n="bCol1I2">本机工具产生的 JSONL 计量字段（仅 token 计数与时间戳）。</li>
+                <li data-i18n="bCol1I3">你手动录入的套餐周期与到期赠额提醒。</li>
+              </ul>
+            </div>
+
+            <div class="boundary-col never">
+              <div class="boundary-col-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                <span data-i18n="bCol2Title">绝不读取</span>
+              </div>
+              <ul>
+                <li data-i18n="bCol2I1">你的聊天正文、提示词、回复历史与附件内容。</li>
+                <li data-i18n="bCol2I2">工作区源代码、系统剪贴板与其他应用屏幕画面。</li>
+                <li data-i18n="bCol2I3">浏览器无关站点 Cookie 或未授权的第三方凭证。</li>
+              </ul>
+            </div>
+
+            <div class="boundary-col local">
+              <div class="boundary-col-title">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                <span data-i18n="bCol3Title">存储与联网</span>
+              </div>
+              <ul>
+                <li data-i18n="bCol3I1">API 密钥仅保存在系统原生钥匙串 / 凭据管理器中。</li>
+                <li data-i18n="bCol3I2">无自建后端服务器，无云端账号，无广告与使用遥测。</li>
+                <li data-i18n="bCol3I3">代码完全开源，所有安装包由 GitHub Actions 公开构建。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download Hub & Friendly First-Launch Guide -->
+    <section class="download-band" id="download">
+      <div class="container">
+        <div class="band-header reveal">
+          <div>
+            <h2 data-i18n="dlTitle">下载余量獭 v1.0.0-rc.2</h2>
+          </div>
+          <p data-i18n="dlSub">选择适合你系统的原生安装包，GitHub Actions 公开编译并附带 SHA-256 校验。</p>
+        </div>
+
+        <div class="dl-grid reveal">
+          <div class="dl-card" id="dl-card-mac">
+            <div>
+              <div class="dl-card-top">
+                <div>
+                  <div class="dl-os-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
+                    <span>macOS (arm64)</span>
+                  </div>
+                  <p class="dl-meta" data-i18n="dlMacMeta">Apple Silicon · macOS 12.0+ · 原生 AppKit 悬浮球与菜单栏</p>
+                </div>
+                <span class="dl-rec-label" id="rec-badge-mac" hidden data-i18n="dlRec">当前系统推荐</span>
+              </div>
+            </div>
             <div class="dl-actions">
-              <a class="btn btn-primary" href="https://github.com/huhappy318-coder/QuotaPip/releases/latest" target="_blank" rel="noopener">下载 Windows 安装包 (.exe)</a>
+              <a class="btn btn-primary" href="https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.0.0-rc.2/QuotaPip-v1.0.0-rc.2-macos-arm64.dmg" data-i18n="dlMacDmg">下载 .dmg (4.15 MB)</a>
+              <a class="dl-sub-link" href="https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.0.0-rc.2/QuotaPip-v1.0.0-rc.2-macos-arm64.zip" data-i18n="dlMacZip">或下载 .zip (3.70 MB)</a>
+            </div>
+          </div>
+
+          <div class="dl-card" id="dl-card-win">
+            <div>
+              <div class="dl-card-top">
+                <div>
+                  <div class="dl-os-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5 10.5 4.5v7H3zM12 4.3 21 3v8.5h-9zM3 13h7.5v7L3 18.9zM12 13h9v8.5l-9-1.3z"/></svg>
+                    <span>Windows (x64)</span>
+                  </div>
+                  <p class="dl-meta" data-i18n="dlWinMeta">Windows 10 / 11 · NSIS 安装向导 · 独立原生桌面包</p>
+                </div>
+                <span class="dl-rec-label" id="rec-badge-win" hidden data-i18n="dlRec">当前系统推荐</span>
+              </div>
+            </div>
+            <div class="dl-actions">
+              <a class="btn btn-primary" href="https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.0.0-rc.2/QuotaPip_1.0.0-rc.2_x64-setup.exe" data-i18n="dlWinExe">下载 .exe 安装包 (2.34 MB)</a>
+              <a class="dl-sub-link" href="https://github.com/huhappy318-coder/QuotaPip/releases/tag/v1.0.0-rc.2" target="_blank" rel="noopener" data-i18n="dlReleaseNotes">查看版本说明</a>
             </div>
           </div>
         </div>
 
-        <div class="notice">
-          <strong>公测版首次打开提示（无商业签名证书）：</strong><br />
-          • <strong>macOS</strong>：首次打开若提示“无法验证开发者”，请在 Finder 中右键 QuotaPip 选择「打开」，或在终端执行：<code>xattr -cr /Applications/QuotaPip.app</code><br />
-          • <strong>Windows</strong>：若 SmartScreen 提示“Windows 已保护你的电脑”，请点击「更多信息」→「仍要运行」。<br />
-          • 全部源码与 CI 构建日志公开透明，可在 <a class="site-link" href="https://github.com/huhappy318-coder/QuotaPip" target="_blank" rel="noopener">GitHub 仓库</a> 自行审计或验证校验和。
+        <!-- Clean 2-col first-launch guide -->
+        <div class="launch-guide reveal">
+          <div class="guide-col">
+            <h3 data-i18n="guideMacTitle">macOS 首次打开提示「已损坏」或无法验证</h3>
+            <p data-i18n="guideMacDesc">公开预览版尚未购买 Apple 开发者公证证书。把 QuotaPip 拖入「应用程序」后，在终端执行下方命令解除隔离标记即可正常启动：</p>
+            <div class="cmd-box">
+              <code id="xattr-cmd">xattr -cr /Applications/QuotaPip.app</code>
+              <button type="button" class="copy-btn" id="copy-xattr-btn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span id="copy-btn-label">复制命令</span>
+              </button>
+            </div>
+          </div>
+          <div class="guide-col">
+            <h3 data-i18n="guideWinTitle">Windows 首次运行提示 SmartScreen</h3>
+            <p data-i18n="guideWinDesc">开源预览版暂未购买商业代码签名证书。若 Windows 弹出「已保护你的电脑」，点击弹窗中的「更多信息」，再选择「仍要运行」即可完成安装。</p>
+            <div class="dl-actions">
+              <a class="dl-sub-link" href="https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.0.0-rc.2/SHA256SUMS.txt" target="_blank" rel="noopener">SHA256SUMS.txt</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="verify-strip">
+          <span data-i18n="verifyNote">以上构建均由 GitHub Actions 自动产出，下载后可通过 SHA256SUMS.txt 核验完整性。</span>
+          <a href="https://github.com/huhappy318-coder/QuotaPip/releases/tag/v1.0.0-rc.2" target="_blank" rel="noopener" data-i18n="verifyLink">查看完整 v1.0.0-rc.2 发布页</a>
         </div>
       </div>
     </section>
@@ -501,17 +1670,596 @@
 
   <footer>
     <div class="container footer-inner">
-      <div>
-        <strong>余量獭 · QuotaPip</strong> — 给下一件事，留点余量。<br />
-        独立开发者：<span class="author-link">刘橙绿</span> · 个人网站：<a class="site-link" href="https://liuchenlu.com" target="_blank" rel="noopener">liuchenlu.com</a>
+      <div class="footer-brand">
+        <div>
+          <strong>余量獭 · QuotaPip</strong>
+          <span aria-hidden="true"> · </span>
+          <span data-i18n="footerBy">开发者</span>
+          <a class="footer-author" href="https://liuchenlu.com" target="_blank" rel="noopener" data-i18n="authorName">刘橙绿</a>
+        </div>
+        <span class="footer-tagline" data-i18n="footerTagline">给下一件事，留点余量。</span>
       </div>
+
       <div class="footer-links">
-        <a href="https://github.com/huhappy318-coder/QuotaPip" target="_blank" rel="noopener">GitHub 源码</a>
-        <a href="https://github.com/huhappy318-coder/QuotaPip/releases" target="_blank" rel="noopener">版本下载</a>
-        <a href="https://github.com/huhappy318-coder/QuotaPip/blob/main/SECURITY.md" target="_blank" rel="noopener">安全边界</a>
-        <a href="https://github.com/huhappy318-coder/QuotaPip/issues" target="_blank" rel="noopener">反馈问题</a>
+        <a class="footer-site" href="https://liuchenlu.com" target="_blank" rel="noopener">liuchenlu.com</a>
+        <a href="https://github.com/huhappy318-coder/QuotaPip" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/huhappy318-coder/QuotaPip/releases/tag/v1.0.0-rc.2" target="_blank" rel="noopener">v1.0.0-rc.2</a>
+        <span data-i18n="footerLicense">MIT 开源</span>
       </div>
     </div>
   </footer>
+
+  <script>
+    (() => {
+      const URLS = {
+        macDmg: 'https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.0.0-rc.2/QuotaPip-v1.0.0-rc.2-macos-arm64.dmg',
+        winExe: 'https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.0.0-rc.2/QuotaPip_1.0.0-rc.2_x64-setup.exe'
+      };
+
+      const I18N = {
+        zh: {
+          pageTitle: '余量獭 · QuotaPip — 给下一件事，留点余量',
+          skip: '跳到主要内容',
+          brandName: '余量獭',
+          navPlayground: '悬浮窗体验',
+          navPrivacy: '隐私边界',
+          navDownload: '下载',
+          navCta: '下载',
+          heroTitle: '把所有 AI 额度，<br />收回桌面一瞥。',
+          heroLead: '专为重度 AI 用户打造的原生桌面悬浮窗。<strong>Windows 与 macOS 双端通用</strong>，始终置顶不打断心流。由独立开发者 <a href="https://liuchenlu.com" target="_blank" rel="noopener">刘橙绿</a> 设计并维护。',
+          heroTryBtn: '试玩悬浮球',
+          heroSourceLink: 'GitHub 源码',
+          metaVersion: 'v1.0.0-rc.2 公开预览',
+          metaSize: '安装包约 2.3–4.1 MB',
+          metaZero: '零云端账号 · 零上传',
+          promoCaption: '25 秒产品宣传片 · 2× 真实界面演示（100% 合成数据）',
+          promoHd: '1080p 原片',
+          dlMacBtn: '下载 macOS 版 (.dmg)',
+          dlWinBtn: '下载 Windows 版 (.exe)',
+          altWin: 'Windows 版 (.exe)',
+          altMac: 'macOS 版 (.dmg)',
+          pgTitle: '桌面悬浮窗与皮皮悬浮球，亲手试一下',
+          pgSub: '点击悬浮窗任意账户行即可切换置顶焦点；拖住右侧皮皮悬浮球松手，体验顺滑磁吸贴边。',
+          ctrlPrivacy: '隐私遮蔽 (P)',
+          ctrlCompact: '小号球体',
+          ctrlDim: '闲置淡化',
+          ctrlReset: '复位',
+          winTitle: '余量獭',
+          rowCodexPool: '5 小时窗口',
+          rowAgPool: '周额度池',
+          rowDsPool: '按量钱包余额',
+          winFootTip: '点击行可置顶至悬浮球',
+          winFootSynthetic: '合成数据',
+          stageHint: '拖拽右侧悬浮球，松手自动贴边',
+          secATitle: '多池同屏，先看最紧的那一条。',
+          secADesc: '把订阅百分比、5 小时紧约束窗口、按量钱包余额与手填赠额收进同一个安静界面。浅色与深色双主题、中英文自动跟随系统。',
+          secALi1: '5 小时窗口与重置倒计时同框显示，避免写到一半突然断粮。',
+          secALi2: '覆盖 Codex、Antigravity、DeepSeek、Kimi、MiniMax、SiliconFlow、OpenRouter 与 SuperGrok。',
+          secALi3: '支持快捷键 ⇧⌥⌘P 一键隐私遮蔽，投屏录课同时隐藏浮球、托盘与通知数字。',
+          secBTitle: '本机 Token 趋势，看得见消耗节奏。',
+          secBDesc: '无需绑定任何第三方后台，直接在本机汇总近 7 天与 30 天的 Token 用量变化。数据留在自己的硬盘里。',
+          secBLi1: '支持中文万 / 亿简写与精确整数一键切换，按项目分布清晰可查。',
+          secBLi2: '内置防公式注入的 CSV 导出，方便做月度复盘与成本核算。',
+          boundTitle: '透明的数据边界',
+          boundSub: '桌面工具碰的往往是你的主力账号。下面这张表写清余量獭读什么、不读什么、联网去哪儿。',
+          bCol1Title: '读取什么',
+          bCol1I1: '你主动配置的服务官方余额与额度窗口接口。',
+          bCol1I2: '本机工具产生的 JSONL 计量字段（仅 token 计数与时间戳）。',
+          bCol1I3: '你手动录入的套餐周期与到期赠额提醒。',
+          bCol2Title: '绝不读取',
+          bCol2I1: '你的聊天正文、提示词、回复历史与附件内容。',
+          bCol2I2: '工作区源代码、系统剪贴板与其他应用屏幕画面。',
+          bCol2I3: '浏览器无关站点 Cookie 或未授权的第三方凭证。',
+          bCol3Title: '存储与联网',
+          bCol3I1: 'API 密钥仅保存在系统原生钥匙串 / 凭据管理器中。',
+          bCol3I2: '无自建后端服务器，无云端账号，无广告与使用遥测。',
+          bCol3I3: '代码完全开源，所有安装包由 GitHub Actions 公开构建。',
+          dlTitle: '下载余量獭 v1.0.0-rc.2',
+          dlSub: '选择适合你系统的原生安装包，GitHub Actions 公开编译并附带 SHA-256 校验。',
+          dlMacMeta: 'Apple Silicon · macOS 12.0+ · 原生 AppKit 悬浮球与菜单栏',
+          dlWinMeta: 'Windows 10 / 11 · NSIS 安装向导 · 独立原生桌面包',
+          dlRec: '当前系统推荐',
+          dlMacDmg: '下载 .dmg (4.15 MB)',
+          dlMacZip: '或下载 .zip (3.70 MB)',
+          dlWinExe: '下载 .exe 安装包 (2.34 MB)',
+          dlReleaseNotes: '查看版本说明',
+          guideMacTitle: 'macOS 首次打开提示「已损坏」或无法验证',
+          guideMacDesc: '公开预览版尚未购买 Apple 开发者公证证书。把 QuotaPip 拖入「应用程序」后，在终端执行下方命令解除隔离标记即可正常启动：',
+          guideWinTitle: 'Windows 首次运行提示 SmartScreen',
+          guideWinDesc: '开源预览版暂未购买商业代码签名证书。若 Windows 弹出「已保护你的电脑」，点击弹窗中的「更多信息」，再选择「仍要运行」即可完成安装。',
+          copyDefault: '复制命令',
+          copyDone: '已复制 ✓',
+          verifyNote: '以上构建均由 GitHub Actions 自动产出，下载后可通过 SHA256SUMS.txt 核验完整性。',
+          verifyLink: '查看完整 v1.0.0-rc.2 发布页',
+          footerBy: '开发者',
+          authorName: '刘橙绿',
+          footerTagline: '给下一件事，留点余量。',
+          footerLicense: 'MIT 开源',
+          statusPrivacyOn: '已开启隐私遮蔽，所有读数已隐藏。',
+          statusPrivacyOff: '已恢复数字显示。',
+          statusPinned: (name) => `已将 ${name} 置顶至悬浮球`,
+          statusSnapped: (side) => `已吸附到${side === 'left' ? '左' : '右'}侧边沿`,
+          statusReset: '悬浮球位置与状态已复位。',
+          subCodex: '1h 42m 重置',
+          subAg: '5d 11h 重置',
+          subDs: '本机缓存 · 合成数据',
+          tokensSrc: 'tokens-zh.png',
+          tokensAlt: '余量獭 QuotaPip 本机 7 天与 30 天 Token 用量趋势中文视图'
+        },
+        en: {
+          pageTitle: 'QuotaPip — Leave a little room for what’s next',
+          skip: 'Skip to main content',
+          brandName: 'QuotaPip',
+          navPlayground: 'Live Demo',
+          navPrivacy: 'Privacy',
+          navDownload: 'Download',
+          navCta: 'Download',
+          heroTitle: 'Every AI quota,<br />one calm glance.',
+          heroLead: 'A native always-on-top desktop widget for heavy AI users. <strong>Built for both Windows and macOS</strong> so you never leave your flow. Crafted by indie developer <a href="https://liuchenlu.com" target="_blank" rel="noopener">Liu Chenglu</a>.',
+          heroTryBtn: 'Try the orb',
+          heroSourceLink: 'GitHub source',
+          metaVersion: 'v1.0.0-rc.2 public preview',
+          metaSize: '2.3–4.1 MB native installer',
+          metaZero: 'No cloud account · Zero uploads',
+          promoCaption: '25s launch film · 2× real UI capture (100% synthetic data)',
+          promoHd: '1080p MP4',
+          dlMacBtn: 'Download for macOS (.dmg)',
+          dlWinBtn: 'Download for Windows (.exe)',
+          altWin: 'Windows (.exe)',
+          altMac: 'macOS (.dmg)',
+          pgTitle: 'Try the floating window and Pip orb yourself',
+          pgSub: 'Click any account row to pin it to the orb. Drag the orb anywhere inside the workspace and release to watch it snap cleanly to the nearest edge.',
+          ctrlPrivacy: 'Privacy mask (P)',
+          ctrlCompact: 'Compact orb',
+          ctrlDim: 'Idle dim',
+          ctrlReset: 'Reset',
+          winTitle: 'QuotaPip',
+          rowCodexPool: '5-hour window',
+          rowAgPool: 'Weekly pool',
+          rowDsPool: 'Prepaid balance',
+          winFootTip: 'Click a row to pin to orb',
+          winFootSynthetic: 'Synthetic data',
+          stageHint: 'Drag the orb to snap left or right',
+          secATitle: 'All pools side by side, tightest first.',
+          secADesc: 'Track subscription percentages, 5-hour rolling windows, prepaid wallet balances, and expiring credits in one quiet view. Light and dark themes match your system automatically.',
+          secALi1: 'See 5-hour limits and reset timers together before hitting a wall mid-task.',
+          secALi2: 'Supports Codex, Antigravity, DeepSeek, Kimi, MiniMax, SiliconFlow, OpenRouter, and SuperGrok.',
+          secALi3: 'Press ⇧⌥⌘P anytime to mask every figure across the window, orb, tray, and notifications.',
+          secBTitle: 'Local token trends at your own pace.',
+          secBDesc: 'No third-party dashboard required. QuotaPip summarizes your 7-day and 30-day token usage directly on your machine.',
+          secBLi1: 'Toggle between compact and exact integers, with clear per-project breakdowns.',
+          secBLi2: 'Export clean, formula-safe CSV files for monthly cost reviews.',
+          boundTitle: 'Clear data boundaries',
+          boundSub: 'A desktop tool sits near your primary accounts. Here is exactly what QuotaPip reads, never reads, and sends.',
+          bCol1Title: 'What it reads',
+          bCol1I1: 'Official quota and balance endpoints for providers you configure.',
+          bCol1I2: 'Local JSONL metering fields (token counts and timestamps only).',
+          bCol1I3: 'Manual plan periods and expiring credit notes you add.',
+          bCol2Title: 'Never reads',
+          bCol2I1: 'Your chat messages, prompts, responses, or attachments.',
+          bCol2I2: 'Workspace source code, clipboard, or other app screens.',
+          bCol2I3: 'Unrelated browser cookies or unauthorized third-party tokens.',
+          bCol3Title: 'Storage & network',
+          bCol3I1: 'API keys stay inside your OS Keychain / Credential Manager.',
+          bCol3I2: 'No backend server, no cloud login, no ads, and no telemetry.',
+          bCol3I3: 'Open source on GitHub, built publicly via GitHub Actions.',
+          dlTitle: 'Download QuotaPip v1.0.0-rc.2',
+          dlSub: 'Native installers compiled transparently by GitHub Actions with SHA-256 checksums.',
+          dlMacMeta: 'Apple Silicon · macOS 12.0+ · Native AppKit orb & menu bar',
+          dlWinMeta: 'Windows 10 / 11 · NSIS installer · Standalone native build',
+          dlRec: 'Recommended for your OS',
+          dlMacDmg: 'Download .dmg (4.15 MB)',
+          dlMacZip: 'or .zip (3.70 MB)',
+          dlWinExe: 'Download .exe (2.34 MB)',
+          dlReleaseNotes: 'Release notes',
+          guideMacTitle: 'macOS says the app cannot be verified on first launch',
+          guideMacDesc: 'This preview build is not yet Apple-notarized. After dragging QuotaPip into Applications, run this command once in Terminal to clear quarantine:',
+          guideWinTitle: 'Windows SmartScreen prompt on first run',
+          guideWinDesc: 'This preview build does not yet carry a commercial EV certificate. If Windows shows “Windows protected your PC,” click More info, then Run anyway.',
+          copyDefault: 'Copy command',
+          copyDone: 'Copied ✓',
+          verifyNote: 'Every artifact above is built by GitHub Actions and verifiable with SHA256SUMS.txt.',
+          verifyLink: 'View v1.0.0-rc.2 release page',
+          footerBy: 'Built by',
+          authorName: 'Liu Chenglu',
+          footerTagline: 'Leave a little room for what’s next.',
+          footerLicense: 'MIT License',
+          statusPrivacyOn: 'Privacy mask enabled. All figures hidden.',
+          statusPrivacyOff: 'Figures restored.',
+          statusPinned: (name) => `Pinned ${name} to the orb`,
+          statusSnapped: (side) => `Snapped to ${side} edge`,
+          statusReset: 'Orb position and toggles reset.',
+          subCodex: 'Resets in 1h 42m',
+          subAg: 'Resets in 5d 11h',
+          subDs: 'Local cache · synthetic',
+          tokensSrc: 'tokens-en.png',
+          tokensAlt: 'QuotaPip local 7-day and 30-day token usage trend chart in English'
+        }
+      };
+
+      const ACCOUNTS = {
+        codex: { name: 'Codex', value: '24%', pct: 24, color: '#f6bb54', tray: 'Codex 24%' },
+        antigravity: { name: 'Antigravity', short: 'AG', value: '86%', pct: 86, color: '#66e2b5', tray: 'AG 86%' },
+        deepseek: { name: 'DeepSeek', short: 'DS', value: '¥48.60', pct: 68, color: '#4cb493', tray: 'DS ¥48.60' }
+      };
+
+      const RING_CIRCUMFERENCE = 2 * Math.PI * 42;
+      const EDGE_GAP = 20;
+      const TOP_MIN = 48;
+
+      const state = {
+        lang: 'zh',
+        os: 'mac',
+        pinned: 'codex',
+        privacy: false,
+        compact: false,
+        dim: false,
+        side: 'right',
+        orbYRatio: 0.44,
+        copied: false
+      };
+
+      // Detect OS cleanly
+      const uaPlatform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
+      if (/win/i.test(uaPlatform)) state.os = 'win';
+
+      // Initial language: localStorage > browser language
+      try {
+        const saved = localStorage.getItem('quotapip-lang');
+        if (saved === 'en' || saved === 'zh') {
+          state.lang = saved;
+        } else if (!/^zh/i.test(navigator.language || 'zh-CN')) {
+          state.lang = 'en';
+        }
+      } catch {
+        // Ignore storage errors
+      }
+
+      const stage = document.getElementById('workspace-stage');
+      const orb = document.getElementById('pip-orb');
+      const pipRing = document.getElementById('pip-ring');
+      const pipNum = document.getElementById('pip-orb-num');
+      const pipLbl = document.getElementById('pip-orb-lbl');
+      const trayReadout = document.getElementById('tray-readout');
+      const qpWindow = document.getElementById('qp-window');
+      const demoStatus = document.getElementById('demo-status');
+
+      const ctrlPrivacy = document.getElementById('ctrl-privacy');
+      const winPrivacyBtn = document.getElementById('win-privacy-btn');
+      const ctrlCompact = document.getElementById('ctrl-compact');
+      const ctrlDim = document.getElementById('ctrl-dim');
+      const ctrlReset = document.getElementById('ctrl-reset');
+      const copyBtn = document.getElementById('copy-xattr-btn');
+      const copyLabel = document.getElementById('copy-btn-label');
+
+      function applyOsRecommendations() {
+        const heroPrimary = document.getElementById('hero-primary-dl');
+        const heroLabel = document.getElementById('hero-dl-label');
+        const heroAlt = document.getElementById('hero-alt-os-link');
+        const cardMac = document.getElementById('dl-card-mac');
+        const cardWin = document.getElementById('dl-card-win');
+        const badgeMac = document.getElementById('rec-badge-mac');
+        const badgeWin = document.getElementById('rec-badge-win');
+        const dict = I18N[state.lang];
+
+        if (state.os === 'win') {
+          heroPrimary.href = URLS.winExe;
+          heroLabel.textContent = dict.dlWinBtn;
+          heroAlt.href = URLS.macDmg;
+          heroAlt.textContent = dict.altMac;
+          cardWin.classList.add('is-recommended');
+          cardMac.classList.remove('is-recommended');
+          badgeWin.hidden = false;
+          badgeMac.hidden = true;
+        } else {
+          heroPrimary.href = URLS.macDmg;
+          heroLabel.textContent = dict.dlMacBtn;
+          heroAlt.href = URLS.winExe;
+          heroAlt.textContent = dict.altWin;
+          cardMac.classList.add('is-recommended');
+          cardWin.classList.remove('is-recommended');
+          badgeMac.hidden = false;
+          badgeWin.hidden = true;
+        }
+      }
+
+      function renderPlayground() {
+        const dict = I18N[state.lang];
+        const acc = ACCOUNTS[state.pinned];
+
+        // Update rows & privacy masking
+        document.querySelectorAll('.qp-row').forEach((row) => {
+          const id = row.dataset.id;
+          const item = ACCOUNTS[id];
+          row.setAttribute('aria-pressed', id === state.pinned ? 'true' : 'false');
+          const valEl = row.querySelector(`[data-value-el="${id}"]`);
+          const fillEl = row.querySelector('.qp-bar-fill');
+          const subEl = row.querySelector(`[data-sub-el="${id}"]`);
+          if (valEl) valEl.textContent = state.privacy ? '•••' : item.value;
+          if (fillEl) fillEl.style.width = state.privacy ? '12%' : `${item.pct}%`;
+          if (subEl) {
+            if (state.privacy) {
+              subEl.textContent = '••••';
+            } else {
+              subEl.textContent = id === 'codex' ? dict.subCodex : id === 'antigravity' ? dict.subAg : dict.subDs;
+            }
+          }
+        });
+
+        // Update Pip orb readout & ring
+        pipNum.textContent = state.privacy ? '•••' : acc.value;
+        pipLbl.textContent = acc.short || acc.name;
+        const offset = state.privacy
+          ? RING_CIRCUMFERENCE * 0.78
+          : RING_CIRCUMFERENCE * (1 - acc.pct / 100);
+        pipRing.style.strokeDashoffset = offset.toFixed(2);
+        pipRing.style.stroke = state.privacy ? '#8da39b' : acc.color;
+        trayReadout.textContent = state.privacy ? `${acc.short || acc.name} •••` : acc.tray;
+
+        // Toggles
+        ctrlPrivacy.setAttribute('aria-pressed', state.privacy ? 'true' : 'false');
+        winPrivacyBtn.setAttribute('aria-pressed', state.privacy ? 'true' : 'false');
+        ctrlCompact.setAttribute('aria-pressed', state.compact ? 'true' : 'false');
+        ctrlDim.setAttribute('aria-pressed', state.dim ? 'true' : 'false');
+        orb.classList.toggle('is-compact', state.compact);
+        orb.classList.toggle('is-dim', state.dim);
+        qpWindow.classList.toggle('is-dim', state.dim);
+      }
+
+      function getDefaultOrbYRatio() {
+        return stage.clientWidth <= 680 ? 0.86 : 0.48;
+      }
+
+      function positionOrb(immediate = false) {
+        const stageW = stage.clientWidth;
+        const stageH = stage.clientHeight;
+        const orbW = state.compact ? 72 : 96;
+        const orbH = orbW;
+
+        const maxLeft = Math.max(EDGE_GAP, stageW - orbW - EDGE_GAP);
+        const left = state.side === 'left' ? EDGE_GAP : maxLeft;
+        const minTop = stageW <= 680
+          ? qpWindow.offsetTop + qpWindow.offsetHeight + 16
+          : TOP_MIN;
+        const rawTop = stageH * state.orbYRatio - orbH / 2;
+        const top = Math.min(Math.max(minTop, rawTop), Math.max(minTop, stageH - orbH - EDGE_GAP));
+
+        if (immediate) orb.style.transition = 'none';
+        orb.style.left = `${Math.round(left)}px`;
+        orb.style.top = `${Math.round(top)}px`;
+        if (immediate) {
+          void orb.offsetWidth;
+          orb.style.transition = '';
+        }
+      }
+
+      function announce(text) {
+        demoStatus.textContent = text;
+      }
+
+      function applyLanguage(lang) {
+        state.lang = lang === 'en' ? 'en' : 'zh';
+        const dict = I18N[state.lang];
+        document.documentElement.lang = state.lang === 'en' ? 'en' : 'zh-CN';
+        document.title = dict.pageTitle;
+
+        document.querySelectorAll('.lang-btn').forEach((btn) => {
+          btn.setAttribute('aria-pressed', btn.dataset.lang === state.lang ? 'true' : 'false');
+        });
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const key = el.dataset.i18n;
+          if (typeof dict[key] === 'string') el.textContent = dict[key];
+        });
+        document.querySelectorAll('[data-i18n-html]').forEach((el) => {
+          const key = el.dataset.i18nHtml;
+          if (typeof dict[key] === 'string') el.innerHTML = dict[key];
+        });
+
+        const tokensShot = document.getElementById('tokens-shot');
+        if (tokensShot) {
+          tokensShot.src = dict.tokensSrc;
+          tokensShot.alt = dict.tokensAlt;
+        }
+        copyLabel.textContent = state.copied ? dict.copyDone : dict.copyDefault;
+        announce('');
+        applyOsRecommendations();
+        renderPlayground();
+
+        try {
+          localStorage.setItem('quotapip-lang', state.lang);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+
+      // Language buttons
+      document.querySelectorAll('.lang-btn').forEach((btn) => {
+        btn.addEventListener('click', () => applyLanguage(btn.dataset.lang));
+      });
+
+      // Account row pinning
+      document.querySelectorAll('.qp-row').forEach((row) => {
+        row.addEventListener('click', () => {
+          state.pinned = row.dataset.id;
+          renderPlayground();
+          announce(I18N[state.lang].statusPinned(ACCOUNTS[state.pinned].name));
+        });
+      });
+
+      // Privacy toggle helper
+      function togglePrivacy() {
+        state.privacy = !state.privacy;
+        renderPlayground();
+        announce(state.privacy ? I18N[state.lang].statusPrivacyOn : I18N[state.lang].statusPrivacyOff);
+      }
+      ctrlPrivacy.addEventListener('click', togglePrivacy);
+      winPrivacyBtn.addEventListener('click', togglePrivacy);
+
+      // Compact & dim toggles
+      ctrlCompact.addEventListener('click', () => {
+        state.compact = !state.compact;
+        renderPlayground();
+        positionOrb();
+      });
+      ctrlDim.addEventListener('click', () => {
+        state.dim = !state.dim;
+        renderPlayground();
+      });
+      ctrlReset.addEventListener('click', () => {
+        state.pinned = 'codex';
+        state.privacy = false;
+        state.compact = false;
+        state.dim = false;
+        state.side = 'right';
+        state.orbYRatio = getDefaultOrbYRatio();
+        renderPlayground();
+        positionOrb();
+        announce(I18N[state.lang].statusReset);
+      });
+
+      // Keyboard shortcut 'P' toggles privacy when not typing
+      document.addEventListener('keydown', (e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (e.key === 'p' || e.key === 'P') {
+          togglePrivacy();
+        }
+      });
+
+      // Arrow key nudging on focused orb
+      orb.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          state.side = 'left';
+          positionOrb();
+          announce(I18N[state.lang].statusSnapped('left'));
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          state.side = 'right';
+          positionOrb();
+          announce(I18N[state.lang].statusSnapped('right'));
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          state.orbYRatio = Math.max(0.22, state.orbYRatio - 0.12);
+          positionOrb();
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          state.orbYRatio = Math.min(0.84, state.orbYRatio + 0.12);
+          positionOrb();
+        }
+      });
+
+      // 1:1 Pointer Capture Dragging + Edge Snapping
+      let dragging = false;
+      let dragPointerId = null;
+      let dragOffsetX = 0;
+      let dragOffsetY = 0;
+
+      orb.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        dragging = true;
+        dragPointerId = e.pointerId;
+        const orbRect = orb.getBoundingClientRect();
+        dragOffsetX = e.clientX - orbRect.left;
+        dragOffsetY = e.clientY - orbRect.top;
+        orb.classList.add('is-dragging');
+        orb.setPointerCapture(e.pointerId);
+      });
+
+      orb.addEventListener('pointermove', (e) => {
+        if (!dragging || e.pointerId !== dragPointerId) return;
+        const stageRect = stage.getBoundingClientRect();
+        const orbW = orb.offsetWidth;
+        const orbH = orb.offsetHeight;
+        let nextLeft = e.clientX - stageRect.left - dragOffsetX;
+        let nextTop = e.clientY - stageRect.top - dragOffsetY;
+        nextLeft = Math.min(Math.max(10, nextLeft), stageRect.width - orbW - 10);
+        nextTop = Math.min(Math.max(TOP_MIN, nextTop), stageRect.height - orbH - 10);
+        orb.style.left = `${nextLeft}px`;
+        orb.style.top = `${nextTop}px`;
+      });
+
+      function endDrag(e) {
+        if (!dragging || e.pointerId !== dragPointerId) return;
+        dragging = false;
+        dragPointerId = null;
+        orb.classList.remove('is-dragging');
+        const stageRect = stage.getBoundingClientRect();
+        const orbRect = orb.getBoundingClientRect();
+        const centerX = orbRect.left - stageRect.left + orbRect.width / 2;
+        const centerY = orbRect.top - stageRect.top + orbRect.height / 2;
+        state.side = centerX < stageRect.width / 2 ? 'left' : 'right';
+        state.orbYRatio = Math.min(Math.max(0.18, centerY / stageRect.height), 0.88);
+        positionOrb();
+        announce(I18N[state.lang].statusSnapped(state.side));
+      }
+
+      orb.addEventListener('pointerup', endDrag);
+      orb.addEventListener('pointercancel', endDrag);
+
+      // Copy xattr command with Clipboard API + fallback
+      let copyTimer = null;
+      copyBtn.addEventListener('click', async () => {
+        const text = document.getElementById('xattr-cmd').textContent.trim();
+        let ok = false;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+          } catch {
+            ok = false;
+          }
+        }
+        if (!ok) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { ok = document.execCommand('copy'); } catch { ok = false; }
+          document.body.removeChild(ta);
+        }
+        state.copied = true;
+        copyBtn.classList.add('is-copied');
+        copyLabel.textContent = I18N[state.lang].copyDone;
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(() => {
+          state.copied = false;
+          copyBtn.classList.remove('is-copied');
+          copyLabel.textContent = I18N[state.lang].copyDefault;
+        }, 2200);
+      });
+
+      // Subtle reveal on scroll
+      const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const reveals = document.querySelectorAll('.reveal');
+      if (reducedMotion || !('IntersectionObserver' in window)) {
+        reveals.forEach((el) => el.classList.add('is-visible'));
+      } else {
+        const io = new IntersectionObserver((entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              io.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12 });
+        reveals.forEach((el) => io.observe(el));
+      }
+
+      // Initialize
+      state.orbYRatio = getDefaultOrbYRatio();
+      applyLanguage(state.lang);
+      positionOrb(true);
+      window.addEventListener('resize', () => {
+        if (!dragging) {
+          state.orbYRatio = Math.min(Math.max(0.22, state.orbYRatio), 0.84);
+          positionOrb(true);
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
