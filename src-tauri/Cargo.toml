@@ -1,6 +1,6 @@
 [package]
 name = "quotapip"
-version = "1.0.0-rc.2"
+version = "1.0.0"
 edition = "2021"
 description = "A small, local AI allowance companion"
 publish = false

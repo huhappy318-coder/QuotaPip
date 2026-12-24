@@ -286,9 +286,9 @@ try {
     ''
   ].join('\n')
 
-  const outDir = fileURLToPath(new URL('../out/1.0.0-rc.2', import.meta.url))
+  const outDir = fileURLToPath(new URL('../out/1.0.0', import.meta.url))
   await mkdir(outDir, {recursive: true})
-  await writeFile(fileURLToPath(new URL('../out/1.0.0-rc.2/R02-A11Y_AUDIT.md', import.meta.url)), md)
+  await writeFile(fileURLToPath(new URL('../out/1.0.0/R02-A11Y_AUDIT.md', import.meta.url)), md)
   const low = contrastFindings.filter(f => f.ratio != null && f.ratio < 4.5)
   console.log(`A11Y_AUDIT_DONE totalChecks=${totalChecks + 1} below_4_5=${low.length}`)
   for (const item of low) {

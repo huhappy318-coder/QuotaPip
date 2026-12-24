@@ -21,15 +21,15 @@
 
 ![Token 用量中文浅色视图（虚构数据）](artwork/tokens-zh.png)
 
-## 下载与首次打开（`v1.0.0-rc.2`）
+## 下载与首次打开（`v1.0.0`）
 
 前往 **[GitHub Releases](https://github.com/huhappy318-coder/QuotaPip/releases/latest)** 下载：
-- **macOS（Apple Silicon `arm64`）**：`QuotaPip-v1.0.0-rc.2-macos-arm64.dmg`（4.15 MB）或 `.zip`（3.70 MB）
-- **Windows（`x64`）**：`QuotaPip_1.0.0-rc.2_x64-setup.exe`（NSIS 安装包，约 2.34 MB）
-- **宣传片**：`QuotaPip-v1.0.0-rc.2-launch-promo-16x9.mp4`（1080p，25 秒）
+- **macOS（Apple Silicon `arm64`）**：`QuotaPip-v1.0.0-macos-arm64.dmg`（4.15 MB）或 `.zip`（3.70 MB）
+- **Windows（`x64`）**：`QuotaPip_1.0.0_x64-setup.exe`（NSIS 安装包，约 2.35 MB）
+- **宣传片**：`QuotaPip-v1.0.0-launch-promo-16x9.mp4`（1080p，25 秒）
 - **校验文件**：`SHA256SUMS.txt`
 
-> **公测版无签名提示说明**：当前版本未购买商业代码签名证书 / Apple Developer ID 公证。
+> **无商业签名提示说明**：当前版本未购买商业代码签名证书 / Apple Developer ID 公证。
 > - **macOS**：首次打开如提示“无法验证开发者”，请右键应用选择 **打开**，或在终端运行 `xattr -cr /Applications/QuotaPip.app`。
 > - **Windows**：如 SmartScreen 提示“Windows 已保护你的电脑”，请点 **更多信息 → 仍要运行**。
 

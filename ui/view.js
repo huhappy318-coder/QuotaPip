@@ -3,7 +3,7 @@ import {providers, primary, mainReading, tighterWindow, isExpiringSoon, keyOf, s
 import {t, esc, time, timeWithZone, countdown, cooldownLeft, nameOf, windowName, metric, displayValue, issue} from './labels.js'
 import {enabled,pet,todayText,shortcut,tokenPage,glancePlot} from './meter.js'
 
-const VERSION = '1.0.0-rc.2'
+const VERSION = '1.0.0'
 
 function btn(action, text, glyph, cls='plain', id='', disabled=false) {
   return `<button class="${cls}" data-do="${action}" data-id="${esc(id)}" ${disabled?'disabled':''} aria-label="${esc(text)}" title="${esc(text)}">${glyph?icon(glyph):''}${cls.includes('icon')?'':esc(text)}</button>`
