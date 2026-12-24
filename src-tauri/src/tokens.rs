@@ -443,7 +443,8 @@ impl Scan<'_> {
                 if !fmt.matches(name) && !packed {
                     continue;
                 }
-                let Ok(m) = entry.metadata() else {
+                let path = entry.path();
+                let Ok(m) = path.symlink_metadata() else {
                     self.problem(fmt);
                     continue;
                 };
@@ -452,7 +453,7 @@ impl Scan<'_> {
                         self.problem(fmt)
                     }
                 } else {
-                    self.file(entry.path(), fmt, Stamp::from(&m))
+                    self.file(path, fmt, Stamp::from(&m))
                 }
             }
         }

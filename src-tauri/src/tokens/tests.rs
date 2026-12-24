@@ -689,6 +689,7 @@ fn claude_long_prefix_and_incomplete_eof_line_are_handled() {
         .unwrap();
     writeln!(f).unwrap();
     f.flush().unwrap();
+    drop(f);
     let second = c.read(&h.0, vec![Kind::Claude], range, end);
     assert_eq!(second[&Kind::Claude].days[6].unwrap().total(), 50);
 }
