@@ -485,7 +485,7 @@ async function companionChecks(engine,locale,width){
     await page.locator('[data-pref="private"]').uncheck()
     // Verify diagnostics page omits aliases, paths and secrets (E06/Q29)
     await click('diagnostics')
-    assert.match(await text(),/QuotaPip 1\.0\.0-rc\.2/)
+    assert.match(await text(),/QuotaPip 1\.0\.0(?!-)/)
     assert.match(await text(),/proxy: none/)
     assert.match(await text(),/clis: codex, grok, agy/)
     assert.equal(await page.locator('[data-do=diag-save]').count(),1)
