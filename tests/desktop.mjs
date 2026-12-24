@@ -527,11 +527,16 @@ async function companionChecks(engine,locale,width){
     await input.dispatchEvent('compositionstart')
     await signal('shown')
     await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+    await page.keyboard.press('Escape')
     assert.equal(await input.inputValue(),'VeryLongSyntheticWorkspaceAlias_0123456789_ABCDEFGHIJKLMNO')
     assert.equal(await input.evaluate(el=>document.activeElement===el),true)
     await input.dispatchEvent('compositionend')
     await page.keyboard.press('Escape')
     await click('back')
+    // Sample mode privacy toggle must never mutate live config.prefs.private
+    await click('go','home')
+    await page.evaluate(()=>{window.dispatchEvent(new CustomEvent('noop'))})
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('quotapip-settings-1')||'{}').prefs?.private||false),false)
     assert.deepEqual(errors,[])
     console.log('PASS',engine.name(),width,'Mac import, six rows, hide and restore, switch, pin, expiry, private mode, reload, dashboard')
   }finally{await browser.close()}

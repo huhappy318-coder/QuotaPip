@@ -661,3 +661,34 @@ fn claude_oversized_user_line_does_not_mark_partial() {
     assert_eq!(r[&Kind::Claude].days[6].unwrap().total(), 20);
     assert_eq!(r[&Kind::Claude].projects["my-repo"].total(), 20);
 }
+
+#[test]
+fn claude_long_prefix_and_incomplete_eof_line_are_handled() {
+    let h = Home::new();
+    let mut c = Cache::default();
+    let long_cwd = format!("/Users/alice/projects/{}", "deep-".repeat(120));
+    let long_prefix_row = format!(
+        "{{\"parentUuid\":\"11111111-1111-4111-8111-111111111111\",\"cwd\":\"{long_cwd}\",\"type\":\"assistant\",\"timestamp\":\"1970-01-07T08:00:00Z\",\"message\":{{\"id\":\"msg-long-prefix\",\"model\":\"claude-sonnet-4\",\"usage\":{{\"input_tokens\":30,\"output_tokens\":10}}}}}}"
+    );
+    let partial_no_nl = format!(
+        "{{\"padding\":\"{}\",\"type\":\"assistant\",\"timestamp\":\"1970-01-07T08:10:00Z\",\"message\":{{\"id\":\"msg-tail\",\"model\":\"claude-sonnet-4\",\"usage\":{{\"input_tokens\":5,\"output_tokens\":5}}}}}}",
+        "z".repeat(600)
+    );
+    let rel = ".claude/projects/demo/long.jsonl";
+    h.file(rel, &format!("{long_prefix_row}\n{partial_no_nl}"));
+    let range: Vec<i64> = (0..8).map(|i| i as i64 * 86400 + 1).collect();
+    let end = range[7] - 1;
+    let first = c.read(&h.0, vec![Kind::Claude], range.clone(), end);
+    assert_eq!(first[&Kind::Claude].days[6].unwrap().total(), 40);
+
+    // Finish the trailing row with a newline and ensure it is picked up without skipping.
+    use std::io::Write;
+    let mut f = fs::OpenOptions::new()
+        .append(true)
+        .open(h.0.join(rel))
+        .unwrap();
+    writeln!(f).unwrap();
+    f.flush().unwrap();
+    let second = c.read(&h.0, vec![Kind::Claude], range, end);
+    assert_eq!(second[&Kind::Claude].days[6].unwrap().total(), 50);
+}

@@ -134,7 +134,7 @@ function drawTray() {
   const a=primary(live,config.prefs.pin)
   const err=a && stale(a,config.prefs.interval,now())
   const row=mainReading(a)
-  const mask=config.prefs.private
+  const mask=s.prefs.private
   const value=displayValue(row)
   const fullTitle=mask||!a?'':err&&err!=='pending'?'—':a.grant?t('手填 ','Manual ')+value:row.window==='spent'?t('已用 ','Spent ')+value:row.currency==='credits'?value+' cr':value
   const title=fullTitle.length<=14 ? fullTitle : t('查看详情','Details')
@@ -199,9 +199,16 @@ function render(fresh=false, restoreScroll=null) {
   const nextBody=document.querySelector('#body')
   if(nextBody) nextBody.scrollTop=restoreScroll!=null?restoreScroll:fresh?0:old
   if (!fresh && focused) {
-    const match=[...panel.querySelectorAll('button,select,input')].find(el=>
+    const controls=[...panel.querySelectorAll('button,select,input')]
+    let match=controls.find(el=>
       (focused.do && el.dataset.do===focused.do && el.dataset.id===focused.id) ||
       (focused.pref && el.dataset.pref===focused.pref))
+    if (match?.disabled && focused.id) {
+      const opp=focused.do==='up'?'down':focused.do==='down'?'up':null
+      match=(opp && controls.find(el=>!el.disabled && el.dataset.do===opp && el.dataset.id===focused.id))
+        || controls.find(el=>!el.disabled && el.dataset.do==='detail' && el.dataset.id===focused.id)
+        || null
+    }
     match?.focus({preventScroll:true})
   }
   drawTray()
@@ -428,21 +435,29 @@ function tick(){
 
 async function disconnect(a){
   if(a.removing || s.sample) return
+  if(storageError){ toast(issue('storage')); return }
   a.removing=true
+  let navigated=false
   render()
   try {
-    if(!a.grant)await invoke('forget',{id:a.id,kind:a.kind})
+    const idx=live.indexOf(a)
+    if(idx<0) return
+    const nextAccounts=live.filter(x=>x!==a)
+    const nextPrefs={...config.prefs,pin:config.prefs.pin===a.id?null:config.prefs.pin}
+    // Persist the updated account list before deleting credentials so a storage failure never leaves an orphan entry.
+    localStorage.setItem(SETTINGS,snapshot(nextAccounts,nextPrefs))
+    if(!a.grant) await invoke('forget',{id:a.id,kind:a.kind})
     const h={...s.history}
     delete h[a.id]
     storeHistory(h)
-    live.splice(live.indexOf(a),1)
-    if(s.prefs.pin===a.id)s.prefs.pin=null
-    save()
+    live.splice(idx,1)
+    config.prefs.pin=nextPrefs.pin
     syncTokens().catch(failure)
+    navigated=true
     go('home','',true)
   } finally {
     a.removing=false
-    render()
+    if(!navigated) render()
   }
 }
 
@@ -519,11 +534,14 @@ async function action(key,id) {
         toast(t('已重置，原备份已保留','Reset complete · backup kept'))
         return
       case 'toggle-private': {
-        const next=!config.prefs.private
-        config.prefs.private=next
-        if(!next) resetAlertBaseline(live)
-        try{save()}catch{toast(issue('storage'))}
-        if(!s.sample) syncTokens().catch(failure)
+        const next=!s.prefs.private
+        s.prefs.private=next
+        if(!s.sample){
+          config.prefs.private=next
+          if(!next) resetAlertBaseline(live)
+          try{save()}catch{toast(issue('storage'))}
+          syncTokens().catch(failure)
+        }
         render()
         return
       }
@@ -819,8 +837,12 @@ panel.addEventListener('submit',async e=>{
 panel.addEventListener('compositionstart',()=>{isComposing=true})
 panel.addEventListener('compositionend',()=>{isComposing=false})
 window.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){back();return}
-  if(!isComposing && !e.target?.matches?.('input,textarea,select') && (e.metaKey||e.ctrlKey)){
+  if(e.key==='Escape'){
+    if(isComposing || e.isComposing || e.keyCode===229) return
+    back()
+    return
+  }
+  if(!storageError && !isComposing && !e.isComposing && !e.target?.matches?.('input,textarea,select') && (e.metaKey||e.ctrlKey)){
     const k=e.key.toLowerCase()
     if(k==='p'){e.preventDefault();action('toggle-private').catch(failure);return}
     if(k==='r'&&!e.shiftKey){e.preventDefault();action('refresh').catch(failure);return}
@@ -841,7 +863,8 @@ async function start(){
   render(true)
   if(storageError){toast(issue('storage'));return}
   if(native){
-    const options=await invoke('desktop_options')
+    let options=null
+    try{options=await invoke('desktop_options')}catch(err){failure(err)}
     s.mac=!!options?.mac
     s.localMeters=options?.localMeters===true
     s.proxy=options?.proxyDetected===true
@@ -853,14 +876,16 @@ async function start(){
       }
     }catch{}
     if(config.prefs.tokens==null)config.prefs.tokens=s.mac&&s.localMeters
-    if(s.mac&&options.links){
-      const next=enroll(live,options.links)
-      const prefs={...config.prefs,orb:true,onboarded:true}
-      if(!localStorage.getItem(SETTINGS))prefs.lang='zh'
-      localStorage.setItem(SETTINGS,snapshot(next,prefs))
-      live.splice(0,live.length,...next)
-      Object.assign(config.prefs,prefs)
-      await invoke('complete_links',{id:options.links.opus})
+    if(s.mac&&options?.links){
+      try{
+        const next=enroll(live,options.links)
+        const prefs={...config.prefs,orb:true,onboarded:true}
+        if(!localStorage.getItem(SETTINGS))prefs.lang='zh'
+        localStorage.setItem(SETTINGS,snapshot(next,prefs))
+        live.splice(0,live.length,...next)
+        Object.assign(config.prefs,prefs)
+        await invoke('complete_links',{id:options.links.opus})
+      }catch(err){failure(err)}
     }
     if(s.mac&&live.length)s.page='glance'
     if(s.mac&&config.prefs.globalHotkeys)invokeIfNative('set_hotkeys',{enabled:true})
@@ -877,7 +902,7 @@ async function start(){
         syncTokens().catch(failure)
       }
       else if(payload==='glance'&&s.mac&&!s.sample)go(live.length?'glance':'home','',true)
-      else if(payload==='blur-glance'&&s.page==='glance')invokeIfNative('hide')
+      else if(payload==='blur-glance'&&s.page==='glance')invokeIfNative('hide',{fromBlur:true})
       else if(payload==='orb-toggle'||payload==='orb-hide'){
         config.prefs.orb=payload==='orb-toggle'&&!config.prefs.orb
         try{localStorage.setItem(SETTINGS,snapshot(live,config.prefs))}catch{toast(issue('storage'))}
@@ -900,7 +925,7 @@ async function start(){
       else if(payload==='shown'){schedule();updateView()}
     })
     try{s.login=await invoke('launch_at_login',{enabled:null})}catch{toast(issue('startup'))}
-    await detect()
+    try{await detect()}catch(err){failure(err)}
   }
   tick()
 }

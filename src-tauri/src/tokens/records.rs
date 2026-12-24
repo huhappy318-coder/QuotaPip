@@ -254,17 +254,39 @@ fn grok(log: GrokLog, l: &mut Ledger) -> Option<()> {
     Some(())
 }
 
+fn skip_to_newline(input: &mut impl BufRead) -> std::io::Result<(usize, bool)> {
+    let mut skipped = 0usize;
+    loop {
+        let buf = input.fill_buf()?;
+        if buf.is_empty() {
+            return Ok((skipped, false));
+        }
+        if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            let n = pos + 1;
+            input.consume(n);
+            return Ok((skipped + n, true));
+        }
+        let n = buf.len();
+        input.consume(n);
+        skipped += n;
+    }
+}
+
 fn lines(
     mut input: impl BufRead,
     fmt: Format,
     l: &mut Ledger,
     home: Option<&Path>,
 ) -> std::io::Result<()> {
+    const SNIFF_BYTES: u64 = 4096;
     const MAX_LINE: u64 = 1024 * 1024;
-    let mut buf = Vec::with_capacity(2048);
+    let mut buf = Vec::with_capacity(4096);
     loop {
         buf.clear();
-        let mut size = input.by_ref().take(320).read_until(b'\n', &mut buf)?;
+        let mut size = input
+            .by_ref()
+            .take(SNIFF_BYTES)
+            .read_until(b'\n', &mut buf)?;
         if size == 0 {
             break;
         }
@@ -291,9 +313,9 @@ fn lines(
             size += input.by_ref().take(MAX_LINE).read_until(b'\n', &mut buf)?;
         }
         if !buf.ends_with(b"\n") {
-            let rest = input.skip_until(b'\n')?;
-            // Keep the previous offset if the CLI is in the middle of writing a row.
-            if rest == 0 {
+            let (rest, found_nl) = skip_to_newline(&mut input)?;
+            // Keep the previous offset if EOF was reached mid-write without a trailing newline.
+            if !found_nl {
                 break;
             }
             if wanted {

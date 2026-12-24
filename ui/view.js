@@ -20,9 +20,10 @@ function caption(text, extra='') {
   return `<h2>${text}${extra}</h2>`
 }
 
-function progress(row,state) {
+function progress(row,state,decorative=false) {
   if (row.remaining==null) return ''
-  return `<span class="meter ${state}" role="meter" aria-label="${t('剩余','Remaining')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${row.remaining}"><i style="width:${row.remaining}%"></i></span>`
+  const attrs=decorative?'aria-hidden="true"':`role="meter" aria-label="${t('剩余','Remaining')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${row.remaining}"`
+  return `<span class="meter ${state}" ${attrs}><i style="width:${row.remaining}%"></i></span>`
 }
 
 function privacyBanner(s) {
@@ -224,7 +225,7 @@ function glance(s){
         <button class="quick-reading" data-do="detail" data-id="${esc(a.id)}">
           <span class="quick-first"><b${p.private?'':` title="${esc(title)}"`}>${esc(title)}</b>${value}</span>
           <small>${esc(note)}</small>
-          ${!error&&!p.private&&row.remaining!=null?progress(row,cls):''}
+          ${!error&&!p.private&&row.remaining!=null?progress(row,cls,true):''}
         </button>
       </div>`
     }).join('')
@@ -273,7 +274,7 @@ function dashboard(s) {
      <span class="hero-text">
        <span class="eyebrow">${icon('pin',14)}<span>${esc(name)}</span></span>
        <span class="measure ${amountOnly?'money':''}${amountOnly&&amount.length>10?' long':''}"><strong>${p.private?'•••':live?esc(amount):'—'}</strong><small>${esc(left)}</small></span>
-       ${live && !p.private && error!=='pending' ? progress(row,state):''}
+       ${live && !p.private && error!=='pending' ? progress(row,state,true):''}
        <span class="hero-note">${icon(error?'warn':'clock',14)}${esc(note)}</span>
        <span class="hero-sub">${mainExtra&&!p.private?esc(mainExtra)+' · ':''}${esc(subline)}</span>
      </span>

@@ -1,5 +1,9 @@
 use crate::{source::Reading, transport};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Mutex, OnceLock,
+};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuBuilder},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -9,6 +13,14 @@ use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
 
 static TRAY_STATE: OnceLock<Mutex<(bool, bool)>> = OnceLock::new();
+static LAST_BLUR_HIDE_MS: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
 
 fn tray_state() -> &'static Mutex<(bool, bool)> {
     TRAY_STATE.get_or_init(|| Mutex::new((false, false)))
@@ -108,12 +120,18 @@ fn place(win: &WebviewWindow, x: f64, y: f64) -> tauri::Result<()> {
 fn present(app: &AppHandle, click: Option<(f64, f64)>) -> tauri::Result<()> {
     if let Some(win) = app.get_webview_window("main") {
         if let Some((x, y)) = click {
+            let last_blur_hide = LAST_BLUR_HIDE_MS.swap(0, Ordering::AcqRel);
+            if last_blur_hide > 0 && now_ms().saturating_sub(last_blur_hide) < 280 {
+                return Ok(());
+            }
             if win.is_visible()? && win.is_focused()? {
                 return win.hide();
             }
+            win.unminimize()?;
             place(&win, x, y)?;
+        } else {
+            win.unminimize()?;
         }
-        win.unminimize()?;
         win.show()?;
         win.set_focus()?;
         if click.is_some() {
@@ -389,7 +407,10 @@ fn notify(app: AppHandle, body: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn hide(win: WebviewWindow) -> Result<(), String> {
+fn hide(win: WebviewWindow, from_blur: Option<bool>) -> Result<(), String> {
+    if from_blur.unwrap_or(false) {
+        LAST_BLUR_HIDE_MS.store(now_ms(), Ordering::Release);
+    }
     win.hide().map_err(|_| "window".into())
 }
 
