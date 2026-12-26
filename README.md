@@ -8,12 +8,14 @@
 
 | Platform | Installer |
 | --- | --- |
-| macOS 12+ · Apple Silicon | [DMG](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-v1.1.0-macos-arm64.dmg) (3.92 MiB) · [ZIP](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-v1.1.0-macos-arm64.zip) (3.75 MiB) |
+| macOS 12+ · Apple Silicon | [DMG](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-v1.1.0-macos-arm64-notarized.dmg) (3.93 MiB) · [ZIP](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-v1.1.0-macos-arm64-notarized.zip) (3.75 MiB) |
 | Windows 10 / 11 · x64 | [EXE](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip_1.1.0_x64-setup.exe) (2.41 MiB) |
 
-[SHA256SUMS.txt](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/SHA256SUMS.txt) · [1080p](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-desktop-demo-1080p.mp4) walkthrough (earlier release, sample data)
+[v1.1.0-SHA256SUMS.txt](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/v1.1.0-SHA256SUMS.txt) · [1080p](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-desktop-demo-1080p.mp4) walkthrough (earlier release, sample data)
 
-The Mac build is ad hoc signed, without Apple Developer ID signing or notarization. The Windows installer is unsigned. Check the SHA-256 digest before installing.
+**Mac** — Choose the DMG or ZIP marked “notarized”. Both contain the same Developer ID–signed app, notarized by Apple. The original ad hoc builds remain available for reference.
+
+**Windows** — The installer is unsigned. Windows may show an unknown publisher warning. Verify the SHA-256 digest before installing.
 
 <img src="docs/screens/en-home.png" alt="Quota left (sample data)" width="31%"> <img src="docs/screens/en-stats.png" alt="Local usage (sample data)" width="31%"> <img src="docs/screens/en-plan.png" alt="Budget and pacing (sample data)" width="31%">
 

@@ -8,12 +8,14 @@
 
 | 系统 | 安装包 |
 | --- | --- |
-| macOS 12+ · Apple Silicon | [DMG](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-v1.1.0-macos-arm64.dmg) (3.92 MiB) · [ZIP](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-v1.1.0-macos-arm64.zip) (3.75 MiB) |
+| macOS 12+ · Apple Silicon | [DMG](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-v1.1.0-macos-arm64-notarized.dmg) (3.93 MiB) · [ZIP](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-v1.1.0-macos-arm64-notarized.zip) (3.75 MiB) |
 | Windows 10 / 11 · x64 | [EXE](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip_1.1.0_x64-setup.exe) (2.41 MiB) |
 
-[SHA256SUMS.txt](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/SHA256SUMS.txt) · [1080p](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-desktop-demo-1080p.mp4) 桌面演示（早期版本，模拟数据）
+[v1.1.0-SHA256SUMS.txt](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/v1.1.0-SHA256SUMS.txt) · [1080p](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-desktop-demo-1080p.mp4) 桌面演示（早期版本，模拟数据）
 
-Mac 版使用临时签名，尚未取得 Apple Developer ID 签名或公证。Windows 版未做代码签名。安装前请核对本页的 SHA-256 校验值。
+**Mac** 请下载文件名含「notarized」的 DMG 或 ZIP。两者内的应用均已使用 Developer ID 签名并通过 Apple 公证。原临时签名版保留供存档。
+
+**Windows** 安装包尚未签名，系统可能提示「未知发布者」。安装前请核对上方的 SHA-256 校验值。
 
 <img src="docs/screens/zh-home.png" alt="剩余额度（模拟数据）" width="31%"> <img src="docs/screens/zh-stats.png" alt="本机用量（模拟数据）" width="31%"> <img src="docs/screens/zh-plan.png" alt="预算和用量建议（模拟数据）" width="31%">
 
