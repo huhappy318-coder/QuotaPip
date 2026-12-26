@@ -24,10 +24,20 @@ function Invoke-QuotaPipInstaller([string]$File, [string]$Arguments) {
 # NSIS expects /D last, without quotes, even for paths containing spaces.
 Invoke-QuotaPipInstaller $setup "/S /D=$dest"
 $exe = Join-Path $dest 'quotapip.exe'
+# Tauri writes the NSIS type into the first placeholder for packaging, then
+# restores the build output. Construct that exact payload in memory only.
+$expected = [System.IO.File]::ReadAllBytes((Resolve-Path $compiled).Path)
+$placeholder = '__TAURI_BUNDLE_TYPE_VAR_UNK'
+$marker = [System.Text.Encoding]::ASCII.GetBytes('__TAURI_BUNDLE_TYPE_VAR_NSS')
+$offset = [System.Text.Encoding]::Latin1.GetString($expected).IndexOf($placeholder, [StringComparison]::Ordinal)
+if ($offset -lt 0 -or $marker.Length -ne $placeholder.Length) { throw 'Unexpected Tauri bundle marker' }
+[Array]::Copy($marker, 0, $expected, $offset, $marker.Length)
+$expectedHash = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($expected))
 $installed = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
-if ($installed -ne (Get-FileHash -LiteralPath $compiled -Algorithm SHA256).Hash) {
-  throw 'Installed and built programs differ'
+if ($installed -ne $expectedHash) {
+  throw "NSIS payload differs from the expected build ($installed, expected $expectedHash)"
 }
+Write-Host "Verified exact NSIS payload SHA256 $installed"
 $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
 $actual = "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart)"
 if ($actual -ne $version) { throw "Expected $version, installed $actual" }
