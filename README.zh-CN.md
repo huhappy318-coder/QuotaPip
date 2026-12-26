@@ -1,37 +1,38 @@
 # 余量獭 · QuotaPip
 
-**给下一件事，留点余量。** Windows & macOS 双端原生轻量 AI 额度与本机 Token 桌面悬浮窗伴侣。
+**给下一件事，留点余量。** 在 Mac 菜单栏或 Windows 托盘里查看 AI 余额、订阅额度和本机 Token 用量。
 
-[English](README.md) · [在线介绍页](https://huhappy318-coder.github.io/QuotaPip/) · [下载 Releases](https://github.com/huhappy318-coder/QuotaPip/releases) · [开发者主页 · liuchenlu.com](https://liuchenlu.com) · [安全边界](SECURITY.md)
+[English](README.md) · [在线介绍页](https://huhappy318-coder.github.io/QuotaPip/) · [下载 Releases](https://github.com/huhappy318-coder/QuotaPip/releases/tag/v1.1.0) · [开发者主页 · liuchenlu.com](https://liuchenlu.com) · [安全边界](SECURITY.md)
 
-![真实前端的欢迎页、中文浅色总览和英文深色总览，数值均为虚构](artwork/preview.png)
+## 下载与首次打开 · [v1.1.0](https://github.com/huhappy318-coder/QuotaPip/releases/tag/v1.1.0)
+
+| 系统 | 安装包 |
+| --- | --- |
+| macOS 12+ · Apple Silicon | [DMG](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-v1.1.0-macos-arm64.dmg) (3.92 MiB) · [ZIP](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-v1.1.0-macos-arm64.zip) (3.75 MiB) |
+| Windows 10 / 11 · x64 | [EXE](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip_1.1.0_x64-setup.exe) (2.41 MiB) |
+
+[SHA256SUMS.txt](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/SHA256SUMS.txt) · [1080p](https://github.com/huhappy318-coder/QuotaPip/releases/download/v1.1.0/QuotaPip-desktop-demo-1080p.mp4) 桌面演示（早期版本，模拟数据）
+
+Mac 版使用临时签名，尚未取得 Apple Developer ID 签名或公证。Windows 版未做代码签名。安装前请核对本页的 SHA-256 校验值。
+
+<img src="docs/screens/zh-home.png" alt="剩余额度（模拟数据）" width="31%"> <img src="docs/screens/zh-stats.png" alt="本机用量（模拟数据）" width="31%"> <img src="docs/screens/zh-plan.png" alt="预算和用量建议（模拟数据）" width="31%">
+
+## 用量与规划
+
+**你的额度能用到下次重置吗？** 打开「规划」，就能看到各个周期分别建议用多少。
+
+- **首次接入**　先看哪些工具能查额度、哪些只统计本机用量。确认后批量连接，也可以让自己的 Agent 生成不含密钥的配置。
+- **规划与预测**　按剩余时间给出未来 1 小时或 24 小时的用量参考。日、周、月预算可设置最低保留量。积累足够读数后才显示耗尽预测。
+- **本机统计**　按日期、工具、模型或项目筛选 Token 用量，导出 CSV、JSON 或周报、月报。
+- **桌面提醒**　暖白和松绿配色。Mac 浮球会在余量偏低时变换表情，Windows 从系统托盘打开面板。共享屏幕前可一键隐藏数字。
+
+可查 Codex、Antigravity、MiniMax 等订阅额度，以及 DeepSeek、Kimi、OpenRouter、SiliconFlow 等账户余额。Mac 上还可试用 SuperGrok 额度查询。Claude Code 支持本机统计。密钥由系统凭据库保管。
 
 ## 开发者
 
 - **独立开发者**：刘橙绿
 - **个人网站**：[https://liuchenlu.com](https://liuchenlu.com)
 - **开源仓库**：[https://github.com/huhappy318-coder/QuotaPip](https://github.com/huhappy318-coder/QuotaPip)
-
-## 核心特性
-
-1. **悬浮窗模式 & 皮皮悬浮球（始终置顶）**：写代码、做文档无需切屏，桌面悬浮球与悬浮窗始终置于工作窗口之上；支持三档大小、边缘吸附、闲置淡化、全屏自动退避、滚轮切账号与右键一键隐私。
-2. **多池同屏 · 瓶颈优先**：支持 Codex、SuperGrok（macOS 实验性）、反重力（Antigravity）、MiniMax（中国站 / 国际站）、DeepSeek、Kimi（中国站 / 国际站）、OpenRouter、SiliconFlow（中国站 / 国际站）与手填赠额，自动凸显 5 小时紧约束窗口。
-3. **本机 Token 趋势（7 天 / 30 天）**：只读取计量字段，绝不读取对话正文；支持中文万/亿与精确整数切换、按项目分布（隐私模式隐藏）、公式安全 CSV 导出。
-4. **一键隐私遮蔽 · 零云端上传**：快捷键 `⇧⌥⌘P`（全局）或 `⌘P`/`Ctrl+P`（面板内）瞬间遮蔽面板、浮球、托盘与新通知中的全部数字；密钥仅存系统钥匙串，无云端账号、无遥测。
-
-![Token 用量中文浅色视图（虚构数据）](artwork/tokens-zh.png)
-
-## 下载与首次打开（`v1.0.0`）
-
-前往 **[GitHub Releases](https://github.com/huhappy318-coder/QuotaPip/releases/latest)** 下载：
-- **macOS（Apple Silicon `arm64`）**：`QuotaPip-v1.0.0-macos-arm64.dmg`（4.15 MB）或 `.zip`（3.70 MB）
-- **Windows（`x64`）**：`QuotaPip_1.0.0_x64-setup.exe`（NSIS 安装包，约 2.35 MB）
-- **宣传片**：`QuotaPip-v1.0.0-launch-promo-16x9.mp4`（1080p，25 秒）
-- **校验文件**：`SHA256SUMS.txt`
-
-> **无商业签名提示说明**：当前版本未购买商业代码签名证书 / Apple Developer ID 公证。
-> - **macOS**：首次打开如提示“无法验证开发者”，请右键应用选择 **打开**，或在终端运行 `xattr -cr /Applications/QuotaPip.app`。
-> - **Windows**：如 SmartScreen 提示“Windows 已保护你的电脑”，请点 **更多信息 → 仍要运行**。
 
 ## 本地开发与构建
 
