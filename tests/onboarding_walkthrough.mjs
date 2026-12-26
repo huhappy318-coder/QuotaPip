@@ -102,6 +102,6 @@ const lines = [
   '|---|---|---:|---:|---|',
   ...results.map(r => `| ${r.locale} | ${r.name} | ${r.clicks} | ${r.ms} | 通过 |`)
 ]
-const reportPath = new URL('../out/1.0.0/A08-onboarding-timing.md', import.meta.url)
+const reportPath = new URL('../out/1.1.0/A08-onboarding-timing.md', import.meta.url)
 await writeFile(reportPath, lines.join('\n') + '\n')
 console.log(lines.join('\n'))

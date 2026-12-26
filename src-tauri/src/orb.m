@@ -63,6 +63,38 @@ static NSPanel *floatingPanel(NSSize size) {
 static NSColor *rgb(int hex,CGFloat alpha) {
     return [NSColor colorWithSRGBRed:((hex>>16)&255)/255.0 green:((hex>>8)&255)/255.0 blue:(hex&255)/255.0 alpha:alpha];
 }
+static void drawPipMood(CGFloat extent, BOOL empty) {
+    [NSGraphicsContext saveGraphicsState];
+    NSAffineTransform *xf = [NSAffineTransform transform];
+    [xf translateXBy:-extent / 2.0 yBy:extent / 2.0];
+    [xf scaleXBy:extent / 256.0 yBy:-extent / 256.0];
+    [xf concat];
+
+    NSBezierPath *mark = [NSBezierPath bezierPath];
+    mark.lineWidth = 6.0;
+    mark.lineCapStyle = NSLineCapStyleRound;
+    if (empty) {
+        [rgb(0xffe2b4, 1) setFill];
+        [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(80.0, 116.0, 16.0, 20.0)] fill];
+        [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(161.0, 106.0, 16.0, 20.0)] fill];
+        [mark moveToPoint:NSMakePoint(80.0, 125.0)];
+        [mark curveToPoint:NSMakePoint(96.0, 125.0)
+             controlPoint1:NSMakePoint(84.0, 134.0)
+             controlPoint2:NSMakePoint(92.0, 134.0)];
+        [mark moveToPoint:NSMakePoint(161.0, 115.0)];
+        [mark curveToPoint:NSMakePoint(177.0, 115.0)
+             controlPoint1:NSMakePoint(165.0, 124.0)
+             controlPoint2:NSMakePoint(173.0, 124.0)];
+    } else {
+        [mark moveToPoint:NSMakePoint(72.0, 111.0)];
+        [mark lineToPoint:NSMakePoint(103.0, 104.0)];
+        [mark moveToPoint:NSMakePoint(154.0, 94.0)];
+        [mark lineToPoint:NSMakePoint(185.0, 101.0)];
+    }
+    [rgb(0x432a22, 1) setStroke];
+    [mark stroke];
+    [NSGraphicsContext restoreGraphicsState];
+}
 static void paintText(NSString *text,NSRect r,CGFloat font,NSColor *color,NSTextAlignment align) {
     NSMutableParagraphStyle *style=[NSMutableParagraphStyle new];
     style.alignment=align;
@@ -103,6 +135,7 @@ static void paintText(NSString *text,NSRect r,CGFloat font,NSColor *color,NSText
 @property(nonatomic,copy) NSString *meter;
 @property(nonatomic,strong) CALayer *burst;
 @property(nonatomic) double fraction;
+@property(nonatomic) BOOL low;
 @property(nonatomic) double scale;
 @property(nonatomic) BOOL chinese;
 @property(nonatomic) BOOL hovering;
@@ -196,7 +229,7 @@ static PipOrb *orb;
     NSPoint center=NSMakePoint(38,46);
     CGFloat r=self.hovering?31:29;
     CGFloat available=self.privacyMode?-1:self.fraction;
-    NSColor *tone=available<0?rgb(0x839b95,1):(available<=0.2?rgb(0xffb75b,1):rgb(0x66e2b5,1));
+    NSColor *tone=available<0?rgb(0x839b95,1):(self.low?rgb(0xffb75b,1):rgb(0x66e2b5,1));
     NSRect disk=NSMakeRect(center.x-r,center.y-r,2*r,2*r);
     [NSGraphicsContext saveGraphicsState];
     NSShadow *shadow=[NSShadow new];
@@ -226,6 +259,7 @@ static PipOrb *orb;
         if(self.hovering && !self.privacyMode)[tilt rotateByDegrees:-9];
         [tilt concat];
         [self.face drawInRect:NSMakeRect(-extent/2,-extent/2,extent,extent) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1];
+        if (available >= 0 && self.low) drawPipMood(extent, available == 0);
     }else{
         paintText(@"P",NSMakeRect(15,32,46,30),24,NSColor.whiteColor,NSTextAlignmentCenter);
     }
@@ -516,7 +550,7 @@ void qp_reset_orb(void){
     [orb wakeAlpha];
     [orb scheduleIdleDim];
 }
-void qp_update_orb(int show,const char *badge,const char *heading,const char *meter,double fraction,int zh,int busy,int mascot,double scale,int snap,int dim,int fullscreenHide,int scroll,int privacy){
+void qp_update_orb(int show,const char *badge,const char *heading,const char *meter,double fraction,int low,int zh,int busy,int mascot,double scale,int snap,int dim,int fullscreenHide,int scroll,int privacy){
     if (!orbPanel || !orb) return;
     BOOL refreshed=orb.busy&&!busy;
     orb.badge=[NSString stringWithUTF8String:badge ?: ""];
@@ -524,6 +558,7 @@ void qp_update_orb(int show,const char *badge,const char *heading,const char *me
     orb.meter=[NSString stringWithUTF8String:meter ?: ""];
     orb.privacyMode=privacy!=0;
     if(!mascot||!show||orb.privacyMode){[orb.burst removeFromSuperlayer];orb.burst=nil;}
+    orb.low=low!=0 && !orb.privacyMode;
     orb.fraction=fraction;orb.chinese=zh!=0;orb.busy=busy!=0;orb.mascot=mascot!=0;
     orb.snapEnabled=snap!=0;
     orb.dimEnabled=dim!=0;

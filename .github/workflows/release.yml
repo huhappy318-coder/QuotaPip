@@ -20,27 +20,45 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install JS dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build standard macOS arm64 bundles (remapped paths, unsigned)
+      - name: Build standard macOS arm64 bundles (ad hoc signature)
         env:
           RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/src
-        run: pnpm tauri build --target aarch64-apple-darwin --bundles app,dmg --no-sign -- --locked
+        run: |
+          pnpm tauri build --target aarch64-apple-darwin --bundles app,dmg --config '{"bundle":{"macOS":{"signingIdentity":"-"}}}' -- --locked
       - name: Privacy scan on macOS binary
         run: |
           BIN="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/QuotaPip.app/Contents/MacOS/quotapip"
           for pat in "pending-links-v1.json" "overview.py" "app.quotapip.desktop.opus"; do
-            if strings "$BIN" | grep -qF "$pat"; then
+            if LC_ALL=C grep -aFq "$pat" "$BIN"; then
               echo "Privacy scan failed: matched $pat"
               exit 1
             fi
           done
       - name: Package macOS zip archive
         run: |
+          codesign --verify --strict --deep "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/QuotaPip.app"
+          hdiutil verify src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           mkdir -p dist-macos
           ditto -c -k --sequesterRsrc --keepParent \
             "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/QuotaPip.app" \
             "dist-macos/QuotaPip-${{ github.ref_name }}-macos-arm64.zip"
           cp src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg \
             "dist-macos/QuotaPip-${{ github.ref_name }}-macos-arm64.dmg"
+      - name: Open the archived app on a clean Mac
+        run: |
+          folder=$(mktemp -d "$RUNNER_TEMP/quotapip.XXXXXX")
+          ditto -x -k dist-macos/*.zip "$folder"
+          app="$folder/QuotaPip.app"
+          codesign --verify --strict --deep "$app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$(node -p "require('./package.json').version")"
+          "$app/Contents/MacOS/quotapip" &
+          pid=$!
+          sleep 10
+          kill -0 "$pid"
+          kill -TERM "$pid"
+          wait "$pid" || test "$?" -eq 143
+          rm -r "$app"
+          test ! -e "$app"
       - name: Upload macOS release artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -82,6 +100,10 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
           Copy-Item "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe" dist-windows/
+      - name: Install, launch and uninstall the Windows package
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./.github/scripts/check-windows-package.ps1
       - name: Upload Windows release artifacts
         uses: actions/upload-artifact@v4
         with:

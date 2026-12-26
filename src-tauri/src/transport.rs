@@ -123,6 +123,61 @@ pub fn tool(kind: &str) -> Option<PathBuf> {
     })
 }
 
+// Presence only. Never feed these paths to query_cli or broaden tool()'s allowlist.
+pub fn detected(kind: &str) -> bool {
+    if !matches!(kind, "claude" | "gemini" | "opencode" | "cursor") {
+        return tool(kind).is_some();
+    }
+    let mut dirs = Vec::new();
+    if let Some(home) = std::env::home_dir() {
+        dirs.extend(
+            [
+                ".local/bin",
+                ".opencode/bin",
+                ".npm-global/bin",
+                "Library/pnpm",
+                "Library/pnpm/bin",
+                "AppData/Roaming/npm",
+                "AppData/Local/pnpm",
+                "AppData/Local/Programs/cursor/resources/app/bin",
+                "Applications/Cursor.app/Contents/Resources/app/bin",
+            ]
+            .map(|name| home.join(name)),
+        );
+    }
+    #[cfg(target_os = "macos")]
+    dirs.extend(
+        [
+            "/Applications/Cursor.app/Contents/Resources/app/bin",
+            "/opt/homebrew/bin",
+            "/usr/local/bin",
+        ]
+        .map(PathBuf::from),
+    );
+    if let Some(paths) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&paths));
+    }
+    installed_in(&dirs, kind)
+}
+
+fn installed_in(dirs: &[PathBuf], kind: &str) -> bool {
+    dirs.iter().filter(|dir| dir.is_absolute()).any(|dir| {
+        #[cfg(windows)]
+        {
+            ["exe", "cmd"]
+                .iter()
+                .any(|ext| dir.join(kind).with_extension(ext).is_file())
+        }
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            dir.join(kind)
+                .metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        }
+    })
+}
+
 fn codex_rpc(input: impl Read, mut output: impl Write) -> Result<Value, String> {
     let mut reader = BufReader::new(input.take(MAX_BYTES));
     for (id, method) in ["initialize", "initialized", "account/rateLimits/read"]
@@ -412,6 +467,59 @@ pub fn forget(kind: &str, id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Only run on a disposable release runner. Recreate the v1.0 credential
+    // namespace independently, then disconnect through the current app path.
+    #[cfg(feature = "release-checks")]
+    #[test]
+    fn disconnect_removes_legacy_credential() {
+        let id = Uuid::new_v4().to_string();
+        let fixture = Entry::new("app.quotapip.desktop.deepseek", &id).unwrap();
+        assert!(matches!(
+            fixture.get_password(),
+            Err(keyring::Error::NoEntry)
+        ));
+        fixture.set_password("synthetic-release-fixture").unwrap();
+        let current = entry("deepseek", &id).unwrap().get_password();
+        let removed = forget("deepseek", &id);
+        let after = fixture.get_password();
+        if after.is_ok() {
+            fixture.delete_credential().unwrap();
+        }
+        assert_eq!(current.unwrap(), "synthetic-release-fixture");
+        removed.unwrap();
+        assert!(matches!(after, Err(keyring::Error::NoEntry)));
+        forget("deepseek", &id).unwrap();
+    }
+
+    #[test]
+    fn discovery_does_not_authorize_execution() {
+        for kind in ["claude", "gemini", "opencode", "cursor", "../claude"] {
+            assert!(tool(kind).is_none());
+        }
+        assert!(!detected("../claude"));
+        let root = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join(if cfg!(windows) {
+            "claude.cmd"
+        } else {
+            "claude"
+        });
+        let dirs = std::slice::from_ref(&root);
+        std::fs::create_dir(&path).unwrap();
+        assert!(!installed_in(dirs, "claude"));
+        std::fs::remove_dir(&path).unwrap();
+        std::fs::write(&path, []).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert!(!installed_in(dirs, "claude"));
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        assert!(installed_in(dirs, "claude"));
+        assert!(!installed_in(dirs, "gemini"));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
     #[test]
     fn cli_exchange_filters_notifications_and_never_sends_prompts() {
         let data=b"\n  \n{\"id\":0,\"result\":{}}\n{\"method\":\"notice\"}\n{\"id\":2,\"method\":\"server/ping\"}\n{\"id\":2,\"result\":{\"rateLimits\":{}}}\n";

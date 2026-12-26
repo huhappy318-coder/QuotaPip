@@ -5,6 +5,7 @@ const marks = {
   sync:'M20.5 10a8.6 8.6 0 00-15-4l-2 2M3.5 3v5h5m-5 6a8.6 8.6 0 0015 4l2-2m0 5v-5h-5',
   clock:'M21 12a9 9 0 11-18 0 9 9 0 1118 0M12 7v5l3 2',
   pin:'M7 4h10l-1 8 3 3H5l3-3zM12 15v6',
+  account:'M16 8a4 4 0 11-8 0 4 4 0 118 0M4 21a8 7 0 0116 0',
   eye:'M2 12q10-15 20 0-10 15-20 0M15 12a3 3 0 11-6 0 3 3 0 116 0',
   hidden:'M3 3l18 18M9 5q8-3 13 7l-3 4M5 8l-3 4q6 10 14 6',
   chart:'M4 5v15h16M8 15l4-5 3 2 5-7',
@@ -26,12 +27,20 @@ export function icon(id, size=18) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="${marks[id]}"/></svg>`
 }
 
+const expressions={
+  full:'<g stroke="none" fill="#36251f"><ellipse cx="61" cy="61" rx="3.5" ry="4.5"/><ellipse cx="105" cy="61" rx="3.5" ry="4.5"/><g fill="#fff6dd"><circle cx="62" cy="59.8" r="1"/><circle cx="106" cy="59.8" r="1"/></g></g>',
+  low:'<path d="M48 57q12-9 24-5" fill="none" stroke-width="2.15"/><path d="M94 52q12-4 24 5" fill="none" stroke-width="2.15"/><g stroke="none" fill="#36251f"><ellipse cx="61" cy="63" rx="3.2" ry="3.35"/><ellipse cx="105" cy="63" rx="3.2" ry="3.35"/><g fill="#fff6dd"><circle cx="61.8" cy="62.2" r="0.72"/><circle cx="105.8" cy="62.2" r="0.72"/></g></g>',
+  empty:'<path d="M55 63q5 6 10 0m35 0q5 6 10 0" fill="none" stroke-width="3"/>',
+  old:'<path d="M47 55.5q7 3.5 14-1.2q7-3.2 12 2" fill="none" stroke-width="2.15"/><path d="M93 53.5q9-11 16-1.5q6 5.5 13 1" fill="none" stroke-width="2.15"/><g stroke="none" fill="#36251f"><ellipse cx="59.6" cy="62.4" rx="3.05" ry="3.9"/><ellipse cx="106.4" cy="59.4" rx="3.65" ry="4.35"/><g fill="#fff6dd"><circle cx="58.3" cy="61.5" r="0.78"/><circle cx="107.8" cy="57.9" r="1.02"/></g></g>',
+  expiring:'<path d="M46 51.5q15-11 28 2" fill="none" stroke-width="2.15"/><path d="M92 53.5q13-13 28-2" fill="none" stroke-width="2.15"/><g stroke="none" fill="#36251f"><circle cx="61" cy="62" r="5.25"/><circle cx="105" cy="62" r="5.25"/><g fill="#fff6dd"><circle cx="63.1" cy="59.7" r="1.45"/><circle cx="107.1" cy="59.7" r="1.45"/><circle cx="59.2" cy="63.2" r="0.55"/><circle cx="103.2" cy="63.2" r="0.55"/></g></g>',
+  private:'<path d="M53.5 52.5h15" fill="none" stroke-width="2.15"/><path d="M97.5 52.5h15" fill="none" stroke-width="2.15"/><g stroke="none" fill="#36251f"><ellipse cx="61" cy="61" rx="3.25" ry="3.5"/><ellipse cx="105" cy="61" rx="3.25" ry="3.5"/><g fill="#fff6dd"><circle cx="62" cy="60.1" r="0.65"/><circle cx="106" cy="60.1" r="0.65"/></g></g>'
+}
+
 export function landscape(state='full', mascot=true) {
   const masked=state==='private'
   const sleep=state==='empty'
   const tired=state==='low'||state==='old'
-  const eyes=sleep ? '<path d="M55 63q5 6 10 0m35 0q5 6 10 0" fill="none" stroke-width="3"/>' :
-    '<g stroke="none" fill="#36251f"><ellipse cx="61" cy="61" rx="3.5" ry="4.5"/><ellipse cx="105" cy="61" rx="3.5" ry="4.5"/><g fill="#fff6dd"><circle cx="62" cy="59.8" r="1"/><circle cx="106" cy="59.8" r="1"/></g></g>'
+  const eyes=expressions[state]||expressions.full
   return `<svg class="scene" aria-hidden="true" viewBox="0 0 356 180" preserveAspectRatio="xMaxYMid slice" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="shore"><stop offset="0" stop-color="var(--sky)"/><stop offset=".48" stop-color="var(--sky)" stop-opacity=".92"/><stop offset=".83" stop-color="var(--sky)" stop-opacity="0"/></linearGradient>
@@ -63,8 +72,12 @@ export function landscape(state='full', mascot=true) {
           <path d="M83 67v3m-9 2q4 5 9-2 4 7 9 2M45 71l-16-3m18 9-14 2m86-8 16-4m-17 10 14 2" stroke-width="2.1" fill="none"/>
           <path d="M76 31l-5 4m11-5-4 5" stroke="#f5b981" stroke-width="2.4"/>
         </g>
-        <path d="M59 120q-3-20 16-23 29-4 30 21C99 132 64 131 59 120Z" fill="#f6bb54"/>
-        <path d="M74 105q7-5 15-2" stroke="#ffe4a1" stroke-width="3" fill="none"/>
+        ${state==='expiring'?`<g stroke="#884938" stroke-width="1.9">
+          <path d="M78 126Q57 115 59 104Q60 98 67 100Q72 92 78 96Q83 90 89 96Q97 92 100 100Q108 98 108 106Q109 114 89 126Z" fill="#ffba9d"/>
+          <path d="M68 101L80 121L77 98M89 98L86 121L99 101" fill="none" stroke="#d37254"/>
+          <path d="M76 126Q83 119 91 126Z" fill="#ffe0c0"/>
+        </g>`:`<path d="M59 120q-3-20 16-23 29-4 30 21C99 132 64 131 59 120Z" fill="#f6bb54"/>
+        <path d="M74 105q7-5 15-2" stroke="#ffe4a1" stroke-width="3" fill="none"/>`}
         <path d="M48 103Q67 93 70 107C71 116 58 120 49 115M118 103Q104 95 97 104C91 114 108 119 116 115" fill="#bd7447"/>
       </g>
       <path d="M20 122Q50 117 74 125T145 122L140 131Q92 145 30 132Z" fill="var(--pond1)"/>

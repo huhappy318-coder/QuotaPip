@@ -70,7 +70,7 @@ struct Last {
     output_tokens: u64,
     total_tokens: u64,
     #[serde(default)]
-    cached_input_tokens: u64,
+    cached_input_tokens: Option<u64>,
 }
 
 fn codex(line: &[u8], context: bool, l: &mut Ledger, home: Option<&Path>) -> Option<()> {
@@ -88,6 +88,7 @@ fn codex(line: &[u8], context: bool, l: &mut Ledger, home: Option<&Path>) -> Opt
                 l.current_project = l.intern_project(v.payload.cwd.as_deref(), home);
             }
         } else if v.tag == "turn_context" {
+            l.current_model = super::model_series(v.payload.model.as_deref().unwrap_or_default());
             l.kind = v
                 .payload
                 .model
@@ -115,7 +116,11 @@ fn codex(line: &[u8], context: bool, l: &mut Ledger, home: Option<&Path>) -> Opt
         return Some(());
     }
     let t = info.last_token_usage;
-    let mut counts = Counts::new(t.input_tokens, t.output_tokens, t.cached_input_tokens)?;
+    let mut counts = Counts::new(
+        t.input_tokens,
+        t.output_tokens,
+        t.cached_input_tokens.unwrap_or(0),
+    )?;
     if counts.total() == 0 && t.total_tokens <= 100_000_000 {
         counts.other = t.total_tokens;
     } else if counts.total() != t.total_tokens {
@@ -125,6 +130,9 @@ fn codex(line: &[u8], context: bool, l: &mut Ledger, home: Option<&Path>) -> Opt
     l.push(Event {
         at: stamp / 1000,
         kind: l.kind,
+        model: l.current_model,
+        cache_read_known: t.cached_input_tokens.is_some(),
+        cache_write: None,
         key: fingerprint(("codex", stamp, cursor, counts)),
         counts,
         project: l.current_project,
@@ -152,9 +160,9 @@ struct ClaudeCount {
     input_tokens: u64,
     output_tokens: u64,
     #[serde(default)]
-    cache_creation_input_tokens: u64,
+    cache_creation_input_tokens: Option<u32>,
     #[serde(default)]
-    cache_read_input_tokens: u64,
+    cache_read_input_tokens: Option<u64>,
 }
 fn claude(line: &[u8], l: &mut Ledger, home: Option<&Path>) -> Option<()> {
     let v: ClaudeRecord = serde_json::from_slice(line).ok()?;
@@ -173,11 +181,18 @@ fn claude(line: &[u8], l: &mut Ledger, home: Option<&Path>) -> Option<()> {
     let key = fingerprint(("claude", m.id.filter(|id| !id.is_empty())?));
     let input = u
         .input_tokens
-        .checked_add(u.cache_read_input_tokens)?
-        .checked_add(u.cache_creation_input_tokens)?;
-    let counts = Counts::new(input, u.output_tokens, u.cache_read_input_tokens)?;
+        .checked_add(u.cache_read_input_tokens.unwrap_or(0))?
+        .checked_add(u64::from(u.cache_creation_input_tokens.unwrap_or(0)))?;
+    let counts = Counts::new(
+        input,
+        u.output_tokens,
+        u.cache_read_input_tokens.unwrap_or(0),
+    )?;
     let project = l.intern_project(v.cwd.as_deref(), home);
     let event = Event {
+        model: super::model_series(model),
+        cache_write: u.cache_creation_input_tokens,
+        cache_read_known: u.cache_read_input_tokens.is_some(),
         at,
         kind,
         key,
@@ -217,7 +232,7 @@ struct GrokTurn {
     output_tokens: u64,
     total_tokens: u64,
     #[serde(default)]
-    cached_read_tokens: u64,
+    cached_read_tokens: Option<u64>,
 }
 
 fn grok(log: GrokLog, l: &mut Ledger) -> Option<()> {
@@ -226,12 +241,19 @@ fn grok(log: GrokLog, l: &mut Ledger) -> Option<()> {
     }
     let mut turns = HashMap::new();
     for row in log.turns {
-        let counts = Counts::new(row.input_tokens, row.output_tokens, row.cached_read_tokens)?;
+        let counts = Counts::new(
+            row.input_tokens,
+            row.output_tokens,
+            row.cached_read_tokens.unwrap_or(0),
+        )?;
         if row.total_tokens != counts.total() {
             return None;
         }
         let e = Event {
             kind: Kind::Grok,
+            model: super::ModelSeries::Unknown,
+            cache_read_known: row.cached_read_tokens.is_some(),
+            cache_write: None,
             at: millis(&row.ended_at)? / 1000,
             counts,
             key: fingerprint((&log.session_id, row.turn_number)),

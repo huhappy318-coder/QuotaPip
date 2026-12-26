@@ -95,6 +95,7 @@ export function issue(code) {
     vault:t('无法访问系统凭据库','Secure storage unavailable'),
     redirect:t('重定向已拦截','Redirect blocked'),
     storage:t('本机存储不可用，未保存','Local storage unavailable'),
+    download:t('未保存。请检查下载文件夹权限和可用空间。','Not saved. Check Downloads folder permissions and free space.'),
     invalid:t('请检查密钥格式','Check the key format'),
     startup:t('无法更改开机启动','Login setting unavailable'),
     notify:t('请检查系统通知权限','Check notification permissions'),

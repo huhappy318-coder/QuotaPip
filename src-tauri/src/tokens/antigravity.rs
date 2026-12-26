@@ -101,6 +101,9 @@ fn step(raw: &[u8]) -> Option<Option<Event>> {
     Some(Some(Event {
         at,
         kind: Kind::Agy,
+        model: super::ModelSeries::Unknown,
+        cache_write: None,
+        cache_read_known: true,
         key: id?,
         counts,
         project: None,

@@ -1,4 +1,4 @@
-//! Local meters. Only seven daily counters and a last-seen date leave the backend.
+//! Local counters grouped by day, tool, model family and sanitized project name.
 //! Never persist a transcript, file name, model alias, or per-turn identifier.
 #[cfg(target_os = "macos")]
 mod antigravity;
@@ -18,6 +18,7 @@ use std::{
 
 const MAX_EVENTS: usize = 120_000;
 const MAX_FILES: usize = 12_000;
+const MAX_FACETS_PER_REPORT: usize = 4096;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash, Ord, PartialOrd, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -41,6 +42,77 @@ impl Kind {
             "claude" => Some(Self::Claude),
             _ => None,
         }
+    }
+}
+
+/// Static model-series whitelist. Raw model names and aliases are classified
+/// at parse time and never stored in the cache or serialized.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash, Ord, PartialOrd)]
+enum ModelSeries {
+    #[default]
+    Unknown,
+    Gpt63,
+    Gpt6,
+    Gpt55,
+    Gpt5,
+    DeepSeek,
+    ClaudeOpus55,
+    ClaudeOpus,
+    ClaudeSonnet,
+    ClaudeHaiku,
+    Claude,
+    Grok,
+}
+impl ModelSeries {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Gpt63 => "GPT-6.3",
+            Self::Gpt6 => "GPT-6",
+            Self::Gpt55 => "GPT-5.5",
+            Self::Gpt5 => "GPT-5",
+            Self::DeepSeek => "DeepSeek",
+            Self::ClaudeOpus55 => "Claude Opus 5.5",
+            Self::ClaudeOpus => "Claude Opus",
+            Self::ClaudeSonnet => "Claude Sonnet",
+            Self::ClaudeHaiku => "Claude Haiku",
+            Self::Claude => "Claude",
+            Self::Grok => "Grok",
+        }
+    }
+}
+fn model_series(raw: &str) -> ModelSeries {
+    let id = raw.to_ascii_lowercase().replace(['_', ' '], "-");
+    let has = |pats: &[&str]| {
+        pats.iter().any(|p| {
+            id.strip_prefix(p)
+                .is_some_and(|tail| tail.is_empty() || tail.starts_with(['-', '.']))
+        })
+    };
+    if has(&["gpt-6-3", "gpt-6.3", "gpt6-3", "gpt6.3"]) {
+        ModelSeries::Gpt63
+    } else if has(&["gpt-6", "gpt6"]) {
+        ModelSeries::Gpt6
+    } else if has(&["gpt-5-5", "gpt-5.5", "gpt5-5", "gpt5.5"]) {
+        ModelSeries::Gpt55
+    } else if has(&["gpt-5", "gpt5"]) {
+        ModelSeries::Gpt5
+    } else if id.contains("deepseek") {
+        ModelSeries::DeepSeek
+    } else if has(&["opus-5-5", "opus5-5", "opus-5.5", "opus5.5"]) {
+        ModelSeries::ClaudeOpus55
+    } else if id.contains("opus") {
+        ModelSeries::ClaudeOpus
+    } else if id.contains("sonnet") {
+        ModelSeries::ClaudeSonnet
+    } else if id.contains("haiku") {
+        ModelSeries::ClaudeHaiku
+    } else if id.contains("grok") {
+        ModelSeries::Grok
+    } else if id.contains("claude") {
+        ModelSeries::Claude
+    } else {
+        ModelSeries::Unknown
     }
 }
 
@@ -71,8 +143,25 @@ impl Counts {
     }
 }
 
+#[derive(Debug, Serialize)]
+struct Facet {
+    day: usize,
+    tool: Kind,
+    model: &'static str,
+    project: Option<String>,
+    events: usize,
+    #[serde(rename = "cacheWrite")]
+    cache_write: Option<u64>,
+    cache_read_known: bool,
+    #[serde(flatten)]
+    counts: Counts,
+}
+
 #[derive(Default, Debug, Serialize)]
 pub struct Report {
+    facets: Vec<Facet>,
+    facet_partial: bool,
+    cache_missing: Vec<bool>,
     days: Vec<Option<Counts>>,
     partial: bool,
     last: Option<i64>,
@@ -161,6 +250,10 @@ fn fingerprint(s: impl Hash) -> u64 {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 struct Event {
+    model: ModelSeries,
+    // Per-event counts are capped at 100M. Aggregate in u64 below.
+    cache_write: Option<u32>,
+    cache_read_known: bool,
     kind: Kind,
     at: i64,
     key: u64,
@@ -177,6 +270,7 @@ struct Ledger {
     partial: bool,
     projects: Vec<String>,
     current_project: Option<u16>,
+    current_model: ModelSeries,
 }
 impl Ledger {
     fn intern_project(&mut self, raw: Option<&str>, home: Option<&Path>) -> Option<u16> {
@@ -273,6 +367,8 @@ struct Cache {
 }
 type Reports = BTreeMap<Kind, Report>;
 
+type FacetKey = (Kind, usize, Kind, ModelSeries, Option<String>);
+
 struct Scan<'a> {
     home: &'a Path,
     range: Vec<i64>,
@@ -282,6 +378,7 @@ struct Scan<'a> {
     seen: HashSet<(Kind, u64)>,
     result: Reports,
     visited: usize,
+    facet_index: HashMap<FacetKey, usize>,
 }
 impl Scan<'_> {
     fn problem(&mut self, fmt: Format) {
@@ -291,8 +388,21 @@ impl Scan<'_> {
             }
         }
     }
-    fn add(&mut self, event: Event, project: Option<&str>) {
-        let Some(r) = self.result.get_mut(&event.kind) else {
+    fn add(&mut self, event: Event, project: Option<&str>, fmt: Format) {
+        // Attribute a routed model to its own meter when selected, otherwise
+        // keep it in the originating CLI. Never charge both for a single row.
+        let tool = match fmt {
+            Format::Codex => Kind::Codex,
+            Format::Claude => Kind::Claude,
+            Format::Grok => Kind::Grok,
+            Format::Agy => Kind::Agy,
+        };
+        let meter = if self.result.contains_key(&event.kind) {
+            event.kind
+        } else {
+            tool
+        };
+        let Some(r) = self.result.get_mut(&meter) else {
             return;
         };
         if event.at > self.now + 60 {
@@ -315,6 +425,39 @@ impl Scan<'_> {
             let index = self.range.partition_point(|&d| d <= event.at) - 1;
             if let Some(slot) = r.days.get_mut(index) {
                 slot.get_or_insert_with(Counts::default).add(event.counts);
+                if !event.cache_read_known {
+                    r.cache_missing.resize(r.days.len(), false);
+                    r.cache_missing[index] = true;
+                }
+            }
+            // Only the statistics and planning screens request the extended range.
+            // Daily totals above remain authoritative even if the grouping cap is hit.
+            if self.range.len() == 63 && !r.facet_partial {
+                let key = (meter, index, tool, event.model, project.map(str::to_owned));
+                if let Some(&i) = self.facet_index.get(&key) {
+                    let group = &mut r.facets[i];
+                    group.events += 1;
+                    group.cache_read_known &= event.cache_read_known;
+                    group.counts.add(event.counts);
+                    group.cache_write = group
+                        .cache_write
+                        .zip(event.cache_write.map(u64::from))
+                        .map(|(a, b)| a + b);
+                } else if r.facets.len() >= MAX_FACETS_PER_REPORT {
+                    r.facet_partial = true;
+                } else {
+                    self.facet_index.insert(key, r.facets.len());
+                    r.facets.push(Facet {
+                        day: index,
+                        tool,
+                        model: event.model.as_str(),
+                        project: project.map(str::to_owned),
+                        events: 1,
+                        cache_write: event.cache_write.map(u64::from),
+                        cache_read_known: event.cache_read_known,
+                        counts: event.counts,
+                    });
+                }
             }
             if let Some(name) = project {
                 r.projects
@@ -398,7 +541,7 @@ impl Scan<'_> {
                 .project
                 .and_then(|idx| ledger.projects.get(idx as usize))
                 .map(String::as_str);
-            self.add(e, project)
+            self.add(e, project, fmt)
         }
         self.next
             .files
@@ -497,6 +640,9 @@ impl Cache {
                     k,
                     Report {
                         days: vec![None; day_count],
+                        facets: Vec::new(),
+                        facet_partial: false,
+                        cache_missing: Vec::new(),
                         partial: false,
                         last: None,
                         yesterday_same_time: None,
@@ -513,6 +659,7 @@ impl Cache {
             next: Self::default(),
             seen: HashSet::new(),
             visited: 0,
+            facet_index: HashMap::new(),
             result,
         };
         scan.source(home, ".codex/sessions", Format::Codex, 3);
@@ -559,7 +706,7 @@ pub fn usage(names: Vec<String>, range: Vec<i64>) -> Result<Reports, String> {
         .as_secs() as i64;
     let len = range.len();
     if names.len() > 6
-        || !matches!(len, 8 | 31)
+        || !matches!(len, 8 | 31 | 63)
         || range[0] < 1
         || range[len - 2] > now
         || range[len - 1] <= now

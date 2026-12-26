@@ -17,10 +17,12 @@ export const providers = {
 export const defaults = {
   lang: 'system', theme: 'system', interval: 5, mascot: true, private: false,
   alerts: false, recovery: false, threshold: 20, history: false, pin: null, orb: true, tokens: null,
-  onboarded: false, seenTip: false,
+  onboarded: false, seenTip: false, animation: true,
+  exhaustion:false, forecastAlert:false, budgetAlert:false, spikeAlert:false, authAlert:false,
+  cooldown:60, spikeMultiple:3,
   orbSize: 'standard', orbSnap: true, orbDim: false, orbFullscreenHide: true, orbScroll: true,
   quietStart: '', quietEnd: '', mutedPools: {},
-  globalHotkeys: false, trayMode: 'main', expiryAlertHours: 0, claudeLocalTokens: false
+  globalHotkeys: false, trayMode: 'main', expiryAlertHours: 0, claudeLocalTokens: false, claudeLogsOnly: false, sort: 'urgent', budgets: []
 }
 
 export function primary(accounts, pin) {
@@ -220,7 +222,8 @@ export function percentage(n) {
 export function appendHistory(history, a, now) {
   if (a.sample || providers[a.kind].cli) return history
   const point = {at: now, values:a.rows.map(r => ({
-    key:keyOf(r), remaining:r.remaining, amount:r.amount, currency:r.currency, reset:r.reset
+    key:keyOf(r), remaining:r.remaining, amount:r.amount, currency:r.currency, reset:r.reset,
+    spent:r.pool==='keyBudget'?r.parts?.find(([name])=>name==='spent')?.[1]:undefined
   }))}
   const recent = (history[a.id] || []).filter(p => p.at >= now - 30*86400)
   if (recent.length && now-recent.at(-1).at < 300) recent.pop()
@@ -237,12 +240,36 @@ export function pruneHistory(history) {
   return next
 }
 
-export function grantRecord(id,label,{amount,currency,expires,at}) {
+function grantDetails({initial, source, limits, received, cash}, amount, expires) {
+  const out = {}, ctl = /[\u0000-\u001F\u007F-\u009F]/
+  if (initial != null && initial !== '') {
+    if (typeof initial !== 'string' || !/^(0|[1-9]\d{0,8})(\.\d{1,6})?$/.test(initial) || Number(initial) < Number(amount)) throw new Error('grant')
+    out.initial = initial
+  }
+  for (const [k, v, n] of [['source', source, 36], ['limits', limits, 120]]) {
+    if (v == null || v === '') continue
+    if (typeof v !== 'string' || v.length > n || ctl.test(v)) throw new Error('grant')
+    out[k] = v
+  }
+  if (received != null && received !== '') {
+    if (typeof received !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(received)) throw new Error('grant')
+    const date = new Date(received+'T00:00:00')
+    const [year,month,day] = received.split('-').map(Number)
+    if (date.getFullYear()!==year || date.getMonth()+1!==month || date.getDate()!==day ||
+        (expires!=null && date.getTime()/1000>expires)) throw new Error('grant')
+    out.received = received
+  }
+  if (typeof cash === 'boolean') out.cash = cash
+  else if (cash != null) throw new Error('grant')
+  return out
+}
+
+export function grantRecord(id,label,{amount,currency,expires,at,...details}) {
   if (!['USD','CNY','credits'].includes(currency) || typeof amount!=='string' ||
       !/^(0|[1-9]\d{0,8})(\.\d{1,6})?$/.test(amount) ||
       !Number.isSafeInteger(at) || at<=0 || (expires!==null && (!Number.isSafeInteger(expires)||expires<=0)))
     throw new Error('grant')
-  const grant={amount,currency,expires,at}
+  const grant={amount,currency,expires,at,...grantDetails(details,amount,expires)}
   return {id,label,kind:'grant',at,grant,rows:[{pool:'manual',window:'balance',amount,currency,parts:[]}]}
 }
 
@@ -273,15 +300,18 @@ export function loadSettings(raw) {
     if(Object.hasOwn(rawPrefs,k)) prefs[k]=rawPrefs[k]
   }
   if (![0,5,15,30,60].includes(prefs.interval)) prefs.interval=5
-  if (![10,20,30].includes(prefs.threshold)) prefs.threshold=20
+  if (![5,10,20,30].includes(prefs.threshold)) prefs.threshold=20
+  if (![15,30,60,180,360].includes(prefs.cooldown)) prefs.cooldown=60
+  if (![2,3,5].includes(prefs.spikeMultiple)) prefs.spikeMultiple=3
   if (!['en','zh','system'].includes(prefs.lang)) prefs.lang='system'
   if (!['system','light','dark'].includes(prefs.theme)) prefs.theme='system'
   if (!['small','standard','large'].includes(prefs.orbSize)) prefs.orbSize='standard'
-  for(const k of ['mascot','private','alerts','recovery','history','orb','orbSnap','orbDim','orbFullscreenHide','orbScroll','seenTip','globalHotkeys','claudeLocalTokens']){
+  for(const k of ['mascot','private','alerts','recovery','history','orb','orbSnap','orbDim','orbFullscreenHide','orbScroll','seenTip','globalHotkeys','claudeLocalTokens','claudeLogsOnly','animation','exhaustion','forecastAlert','budgetAlert','spikeAlert','authAlert']){
     prefs[k]=typeof rawPrefs[k]==='boolean'?rawPrefs[k]:defaults[k]
   }
   if(prefs.tokens!==null && typeof prefs.tokens!=='boolean') prefs.tokens=defaults.tokens
   if(prefs.pin!==null && typeof prefs.pin!=='string') prefs.pin=null
+  if (!['manual','urgent','remaining','recent','provider','account'].includes(prefs.sort))prefs.sort='urgent'
   prefs.onboarded = accounts.length > 0 ? true : !!rawPrefs.onboarded
   if (typeof prefs.quietStart !== 'string' || !/^\d{2}:\d{2}$/.test(prefs.quietStart)) prefs.quietStart = ''
   if (typeof prefs.quietEnd !== 'string' || !/^\d{2}:\d{2}$/.test(prefs.quietEnd)) prefs.quietEnd = ''
@@ -305,4 +335,28 @@ export function demo(now) {
     {kind:'agy',id:'sample-c',label:'Personal',error:'network',at:now-7860,rows:[window('Gemini Models','weekly',31,65000)]},
     {kind:'deepseek',id:'sample-d',label:'Studio',at:now,rows:[{pool:'wallet',window:'balance',currency:'CNY',amount:'36.20',parts:[['cash','30.00'],['gift','6.20']]}]}
   ].map(a=>({...a,sample:true}))
+}
+
+// Keep the provider's unit and precision. A remaining percentage is not a
+// balance, and a cumulative charge is not a quota left to spend.
+export function quotaRecord(a, row, prefs, now) {
+  const estimated=a.kind==='opus' || row?.pool==='estimated'
+  const spent=['usage','spent','estimated'].includes(row?.pool)
+  const source=a.grant?'manual':estimated?'estimate':spent?'api-spend':providers[a.kind].wallet?'wallet':providers[a.kind].cli?'cli':'api-quota'
+  const percent=row?.remaining!=null
+  const left=percent?row.remaining:spent||row?.pool==='cap'?null:row?.amount??null
+  const expires=a.grant?.expires??(row?.window==='expiry'?row.reset:null)
+  const error=stale(a,prefs.interval,now,row)
+  const status=a.busy?'refreshing':error?error:row?.available===false?'unavailable':
+    left==null&&!spent&&row?.pool!=='cap'?'unknown':
+    left!=null&&Number(left)===0?'exhausted':isExpiringSoon(a,now)?'expiring':
+    percent&&left<=prefs.threshold?'low':'ok'
+  return {
+    provider:a.kind,account:a.id,model:row?.model??null,pool:row?.pool??null,
+    source,confidence:a.grant?'entered':estimated?'estimated':a.kind==='grok'?'derived':'reported',
+    unit:percent?'%':row?.currency??null,window:row?.window??null,
+    total:percent?100:a.grant?.initial??(row?.pool==='cap'?row.amount:null),
+    used:percent?Number((100-left).toFixed(6)):spent?row.amount??null:null,
+    remaining:left,reset:expires?null:row?.reset??null,expires,updated:a.at??null,status
+  }
 }

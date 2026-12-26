@@ -144,10 +144,12 @@ fn present(app: &AppHandle, click: Option<(f64, f64)>) -> tauri::Result<()> {
 
 #[tauri::command]
 fn detect() -> Vec<&'static str> {
-    ["codex", "grok", "agy"]
-        .into_iter()
-        .filter(|k| transport::tool(k).is_some())
-        .collect()
+    [
+        "codex", "grok", "agy", "claude", "gemini", "opencode", "cursor",
+    ]
+    .into_iter()
+    .filter(|k| transport::detected(k))
+    .collect()
 }
 
 fn portal(kind: &str) -> Option<&'static str> {
@@ -265,6 +267,83 @@ fn proxy_detected() -> bool {
     has_proxy_env(|k| std::env::var_os(k))
 }
 
+// WKWebView cancels download links without a native handler. The web
+// view may request only our fixed report names, never a destination path.
+fn valid_export_name(name: &str) -> bool {
+    if matches!(
+        name,
+        "quotapip-settings.json"
+            | "quotapip-settings-backup.json"
+            | "quotapip-intake.json"
+            | "quotapip-diagnostics.txt"
+            | "quotapip-usage-summary.csv"
+    ) {
+        return true;
+    }
+    [
+        ("csv", "csv"),
+        ("json", "json"),
+        ("week", "txt"),
+        ("month", "txt"),
+    ]
+    .iter()
+    .any(|(report, ext)| {
+        name.strip_prefix(&format!("quotapip-{report}-"))
+            .and_then(|s| s.strip_suffix(&format!(".{ext}")))
+            .is_some_and(|s| {
+                s.len() == 10
+                    && s.bytes().all(|b| b.is_ascii_digit() || b == b'-')
+                    && chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok()
+            })
+    })
+}
+
+fn write_export(dir: &std::path::Path, filename: &str, content: &str) -> Result<(), String> {
+    use std::io::{ErrorKind, Write};
+    if !valid_export_name(filename) || content.is_empty() || content.len() > 8 * 1024 * 1024 {
+        return Err("download".into());
+    }
+    let (stem, ext) = filename.rsplit_once('.').ok_or("download")?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    for n in 0..100 {
+        let path = if n == 0 {
+            dir.join(filename)
+        } else {
+            dir.join(format!("{stem} ({n}).{ext}"))
+        };
+        let mut file = match opts.open(&path) {
+            Ok(f) => f,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(_) => return Err("download".into()),
+        };
+        if file
+            .write_all(content.as_bytes())
+            .and_then(|_| file.sync_all())
+            .is_err()
+        {
+            drop(file);
+            let _ = std::fs::remove_file(path);
+            return Err("download".into());
+        }
+        return Ok(());
+    }
+    Err("download".into())
+}
+
+#[tauri::command]
+async fn save_export(app: AppHandle, filename: String, content: String) -> Result<(), String> {
+    let dir = app.path().download_dir().map_err(|_| "download")?;
+    tauri::async_runtime::spawn_blocking(move || write_export(&dir, &filename, &content))
+        .await
+        .map_err(|_| "download")?
+}
+
 #[tauri::command]
 fn desktop_options() -> Result<serde_json::Value, String> {
     #[cfg(all(target_os = "macos", feature = "local-links"))]
@@ -273,6 +352,8 @@ fn desktop_options() -> Result<serde_json::Value, String> {
     let pending = serde_json::Value::Null;
     Ok(serde_json::json!({
         "mac": cfg!(target_os = "macos"),
+        "windows": cfg!(target_os = "windows"),
+        "nativeExport": true,
         "localMeters": cfg!(all(target_os = "macos", feature = "local-links")),
         "links": pending,
         "proxyDetected": proxy_detected()
@@ -306,6 +387,8 @@ pub(crate) struct OrbDisplay {
     #[serde(default)]
     pub meter: String,
     pub fraction: Option<f64>,
+    #[serde(default)]
+    pub low: bool,
     pub zh: bool,
     pub busy: bool,
     pub mascot: bool,
@@ -339,6 +422,7 @@ fn orb_update(app: AppHandle, mut display: OrbDisplay) -> Result<(), String> {
             app,
             display.show,
             display.fraction,
+            display.low,
             display.zh,
             display.busy,
             display.mascot,
@@ -522,6 +606,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             detect,
             desktop_options,
+            save_export,
             token_usage,
             crate::trends::trends_load,
             crate::trends::trends_save,
@@ -557,6 +642,53 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exports_only_fixed_reports_without_overwriting_files() {
+        use std::fs;
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir(&dir).unwrap();
+        let name = "quotapip-csv-2026-12-25.csv";
+        write_export(&dir, name, "原始值").unwrap();
+        write_export(&dir, name, "retry").unwrap();
+        assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "原始值");
+        assert_eq!(
+            fs::read_to_string(dir.join("quotapip-csv-2026-12-25 (1).csv")).unwrap(),
+            "retry"
+        );
+        for other in [
+            "quotapip-intake.json",
+            "quotapip-week-2026-12-25.txt",
+            "quotapip-month-2026-12-25.txt",
+            "quotapip-json-2026-12-25.json",
+        ] {
+            write_export(&dir, other, "{}").unwrap();
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(dir.join(name)).unwrap().permissions().mode() & 0o077,
+                0
+            );
+            std::os::unix::fs::symlink(dir.join(name), dir.join("quotapip-settings.json")).unwrap();
+            write_export(&dir, "quotapip-settings.json", "{}").unwrap();
+            assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "原始值");
+        }
+        for bad in [
+            "../quotapip-intake.json",
+            "quotapip-week-2026-02-30.txt",
+            "quotapip-json-2026-12-25.cmd",
+            "quotapip-intake.json:stream",
+            "quotapip-json-../../x.json",
+        ] {
+            assert_eq!(write_export(&dir, bad, "bad").unwrap_err(), "download");
+        }
+        assert!(write_export(&dir, name, "").is_err());
+        assert!(write_export(&dir, name, &"x".repeat(8 * 1024 * 1024 + 1)).is_err());
+        assert!(write_export(&dir.join("missing"), name, "{}").is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn accepts_only_known_dashboard_identifiers() {
         assert!(portal("claude").unwrap().starts_with("https://claude.ai/"));

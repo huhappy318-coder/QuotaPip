@@ -265,3 +265,42 @@ test('SiliconFlow CN and Global providers are registered with distinct hosts and
   assert.equal(providers['siliconflow-int'].host,'api.siliconflow.com')
   assert.notEqual(providers.siliconflow.host,providers['siliconflow-int'].host)
 })
+
+test('quota summary checks other pools without changing the pin or leaking private readings',async()=>{
+  const {view}=await import('../ui/view.js')
+  const row={pool:'general',window:'5h',remaining:80,reset:now+1800,parts:[]}
+  const pinned={id:'codex',kind:'codex',at:now,rows:[row]}
+  const other={id:'agy',kind:'agy',at:now,label:'Work <Team>',rows:[
+    {...row,pool:'Gemini',remaining:14},{...row,pool:'Claude',remaining:0}]}
+  const s={page:'glance',now,accounts:[pinned,other],prefs:{...defaults,pin:'codex'}}
+  const head=()=>view(s).split('class="list quick-list"')[0]
+  assert.match(head(),/Work &lt;Team&gt; · Claude/)
+  assert.match(head(),/0% · Resets in 30m/)
+  assert.match(view({...s,page:'home'}),/quota-summary" data-do="detail" data-id="agy"/)
+  assert.equal(s.prefs.pin,'codex')
+  other.muted=['Claude']
+  assert.match(head(),/14% · Resets in 30m/)
+  other.rows[0].reset=now
+  assert.match(head(),/Reset time passed/)
+  assert.doesNotMatch(head(),/14%/)
+  other.error='auth'
+  assert.match(head(),/Sign in again/)
+  s.prefs.private=true
+  assert.doesNotMatch(view(s),/Work|14%|Sign in again|Resets in/)
+  s.prefs.private=false
+  other.hidden=true
+  assert.match(head(),/No quota alerts/)
+})
+
+test('manual grant terms round-trip, exclude unknown metadata and validate local dates',()=>{
+  const info={amount:'20.000002',currency:'CNY',expires:new Date(2028,1,29,23,59).getTime()/1000,
+    at:now,initial:'100',source:'Studio',limits:'API only',received:'2028-02-29',cash:false}
+  const id='01234567-abcd-4abc-abcd-0123456789ac'
+  const saved=snapshot([grantRecord(id,'Gift',{...info,extra:'sensitive'})],defaults)
+  assert.deepEqual(loadSettings(saved).accounts[0].grant,info)
+  assert.doesNotMatch(saved,/sensitive/)
+  for(const invalid of [{initial:'20.000001'},{initial:'2e4'},{cash:'true'},{received:'2027-02-29'},
+    {received:'2028-03-01'},{source:'x'.repeat(37)},{limits:'a\nb'}]){
+    assert.throws(()=>grantRecord(id,'Gift',{...info,...invalid}),/grant/)
+  }
+})

@@ -1,7 +1,7 @@
 // Local dates are civil midnights, including 23- and 25-hour days.
 const sources=['codex','grok','agy','opus','deepseek']
-export function tokenKinds(accounts, prefs) {
-  const list = sources.filter(kind=>accounts.some(a=>a.kind===kind&&!a.hidden&&!a.sample))
+export function tokenKinds(accounts, prefs, windows=false) {
+  const list = prefs?.claudeLogsOnly ? [] : sources.filter(kind=>(!windows||!['grok','agy'].includes(kind))&&accounts.some(a=>a.kind===kind&&!a.hidden&&!a.sample))
   if (prefs?.claudeLocalTokens === true) list.push('claude')
   return list
 }
@@ -80,9 +80,9 @@ export function buildCsvSummary(data, kinds, range) {
         lines.push([date, k, 'tokens', '', '', '', '', '', report?.partial ? 'partial' : 'missing'].map(csvCell).join(','))
         continue
       }
-      const total = (item.input || 0) + (item.output || 0) + (item.other || 0)
-      const cov = report?.partial ? 'partial' : 'recorded'
-      lines.push([date, k, 'tokens', total, item.input || 0, item.output || 0, item.cached || 0, item.other || 0, cov].map(csvCell).join(','))
+      const row = sumUsage(data,[k],[i])
+      const cov = row.partial ? 'partial' : 'recorded'
+      lines.push([date, k, 'tokens', row.total, row.input, row.output, row.cached, row.total==null?'':row.other, cov].map(csvCell).join(','))
     }
   }
   return lines.join('\n')
@@ -106,13 +106,19 @@ export function sumUsage(data,kinds,indices) {
       seen=true
       result.input+=input
       result.output+=output
-      result.cached+=cached
+      if(report.cache_missing?.[i])result.cached=null
+      else if(result.cached!=null)result.cached+=cached
       result.other+=other
       result.total+=input+output+other
     }
     if(seen)result.sources++
   }
-  if(!result.sources)result.total=null
+  if(!result.sources)return {...result,total:null,input:null,output:null,cached:null,other:null}
+  // Some CLI versions report only a total with placeholder zero splits.
+  if(result.total!=null&&result.total>0&&result.other===result.total){
+    result.input=null
+    result.output=null
+  }
   return result
 }
 

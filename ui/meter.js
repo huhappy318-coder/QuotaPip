@@ -7,7 +7,7 @@ const format=n=>n==null?'—':n.toLocaleString('en-US')
 const day=at=>new Date(at*1000).toLocaleDateString(zh?'zh-CN':'en-US',{month:'short',day:'numeric'})
 const name=k=>k==='agy'?t('反重力','Antigravity'):k==='claude'?'Claude Code':providers[k].name
 export function enabled(s){
-  return s.mac&&s.prefs.tokens===true&&!s.prefs.private&&!s.sample&&tokenKinds(s.accounts,s.prefs).length>0
+  return (s.mac||s.windows)&&s.prefs.tokens===true&&!s.prefs.private&&!s.sample&&tokenKinds(s.accounts,s.prefs,s.windows).length>0
 }
 
 export function todayText(s,kind){
@@ -16,7 +16,7 @@ export function todayText(s,kind){
   if(m?.failed)return t('用量读取失败','Token check failed')
   if(!m?.data)return t('正在统计 Token…','Counting tokens…')
   const count = Math.max(1, (m.range?.length || 8) - 1)
-  const u=sumUsage(m.data,kind?[kind]:tokenKinds(s.accounts,s.prefs),[count-1])
+  const u=sumUsage(m.data,kind?[kind]:tokenKinds(s.accounts,s.prefs,s.windows),[count-1])
   return u.total==null?t('今日暂无 Token 记录','No tokens recorded today'):
     t('今日 ','Today ')+compactTokens(u.total,zh)+' '+t('Token','tokens')+(u.partial?t(' · 部分',' · Partial'):'')
 }
@@ -28,7 +28,7 @@ export function pet(s){
 }
 
 export function shortcut(s,kind=''){
-  if(!enabled(s)||kind&&!tokenKinds(s.accounts,s.prefs).includes(kind))return ''
+  if(!enabled(s)||kind&&!tokenKinds(s.accounts,s.prefs,s.windows).includes(kind))return ''
   return `<button class="token-shortcut" data-do="tokens" data-id="${kind}">
     ${icon('chart',16)}<b>${todayText(s,kind)}</b><span>${t('仅本机','Local')}</span>${icon('right',14)}</button>`
 }
@@ -37,7 +37,7 @@ export function glancePlot(s){
   if(!enabled(s)||!s.meter?.data)return ''
   const count=Math.max(0,(s.meter.range?.length||8)-1)
   const start=Math.max(0,count-7)
-  const values=Array.from({length:Math.min(7,count)},(_,i)=>sumUsage(s.meter.data,tokenKinds(s.accounts,s.prefs),[start+i]).total)
+  const values=Array.from({length:Math.min(7,count)},(_,i)=>sumUsage(s.meter.data,tokenKinds(s.accounts,s.prefs,s.windows),[start+i]).total)
   if(values.every(n=>n==null))return ''
   const peak=Math.max(1,...values)
   return `<svg class="glance-plot" viewBox="0 0 46 26" aria-hidden="true">${values.map((n,i)=>{
@@ -132,7 +132,7 @@ export function tokenPage(s){
       ${m?.failed&&enabled(s)?`<button class="outline" data-do="token-retry">${t('重试','Try again')}</button>`:''}</div>`
   }
   const count=Math.max(0,(m.range?.length||8)-1)
-  const kinds=tokenKinds(s.accounts,s.prefs)
+  const kinds=tokenKinds(s.accounts,s.prefs,s.windows)
   const pick=kinds.includes(s.tokenSource)?s.tokenSource:''
   const scope=pick?[pick]:kinds
   const period=s.tokenPeriod??'today'

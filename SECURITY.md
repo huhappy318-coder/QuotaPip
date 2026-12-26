@@ -1,6 +1,6 @@
 # Security & privacy
 
-This is an internal preview. There is no public support inbox, hosted service, automated update server or upload feature. Until a private reporting channel is enabled, share a minimal, sanitized reproduction directly with the maintainer. Never post an access token, cookie, private URL, terminal history or raw provider response in a public issue.
+Use [GitHub private vulnerability reporting](https://github.com/huhappy318-coder/QuotaPip/security/advisories/new) to send a minimal, sanitized report to the maintainer. Include the app version, operating system and steps to reproduce with sample data. Never include an access token, cookie, private URL, terminal history or raw provider response.
 
 ## Trust boundaries
 

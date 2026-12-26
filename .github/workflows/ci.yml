@@ -45,6 +45,9 @@ jobs:
       - name: Rust tests (local-links)
         working-directory: src-tauri
         run: cargo test --locked --features local-links
+      - name: Verify disconnect with an isolated v1.0 credential
+        working-directory: src-tauri
+        run: cargo test --locked --features release-checks transport::tests::disconnect_removes_legacy_credential -- --exact
       - name: Rust clippy (standard)
         working-directory: src-tauri
         run: cargo clippy --all-targets --locked -- -D warnings
@@ -93,6 +96,9 @@ jobs:
       - name: Rust tests (standard)
         working-directory: src-tauri
         run: cargo test --locked
+      - name: Verify disconnect with an isolated v1.0 credential
+        working-directory: src-tauri
+        run: cargo test --locked --features release-checks transport::tests::disconnect_removes_legacy_credential -- --exact
       - name: Rust clippy (standard)
         working-directory: src-tauri
         run: cargo clippy --all-targets --locked -- -D warnings

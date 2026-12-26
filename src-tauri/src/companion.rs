@@ -19,6 +19,7 @@ extern "C" {
         tip: *const c_char,
         meter: *const c_char,
         fraction: f64,
+        low: i32,
         zh: i32,
         busy: i32,
         mascot: i32,
@@ -82,6 +83,7 @@ pub fn update(d: OrbDisplay) {
             } else {
                 d.fraction.unwrap_or(-1.)
             },
+            (d.low && !d.private).into(),
             d.zh.into(),
             d.busy.into(),
             d.mascot.into(),

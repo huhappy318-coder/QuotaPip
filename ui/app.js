@@ -1,9 +1,15 @@
 import {providers, defaults, primary, mainReading, stale, due, backoff, eventFor, expiringEventFor, tightestTrayLabel, demo, keyOf, appendHistory, pruneHistory, loadSettings, snapshot, inQuietHours, resetAlertBaseline} from './model.js'
 import {t, language, zh, time, displayValue, nameOf, metric, issue} from './labels.js'
+import {allowAlert,exhaustedRow,usageSpike} from './alerts.js'
+import {budgetAction,budgetWarnings,cleanBudgets} from './budget.js'
+import {statsExport} from './stats.js'
+import {statsContext,dateText} from './insights.js'
+import {observePace,paceWarnings} from './pace.js'
 import {view} from './view.js'
 import {grantRecord,uniqueLabel,cyclePin,enroll} from './model.js'
 import {tokenKinds,midnights,buildCsvSummary} from './tokens.js'
 import {enabled,todayText} from './meter.js'
+import {parseIntakeConfig,planIntakeImport,buildIntakeExport,buildAgentPrompt,runBatchConnect,batchCandidates} from './intake.js'
 
 const panel=document.querySelector('#panel')
 const feedback=document.querySelector('#feedback')
@@ -15,6 +21,7 @@ let config, history, storageError=false
 try {
   const raw=localStorage.getItem(SETTINGS)
   config=loadSettings(raw)
+  config.prefs.budgets=cleanBudgets(config.prefs.budgets)
   history=JSON.parse(localStorage.getItem(HISTORY)||'{}')
   if(!history||typeof history!=='object'||Array.isArray(history)) throw new Error('storage')
 } catch {
@@ -27,7 +34,7 @@ try {
   history={}
 }
 const live=config.accounts
-const s={...config,history,storageError,page:storageError?'recover':'home',native,now:now(),detected:[],skippedTools:new Set(),sample:false,selected:'',login:null,localMeters:false,proxy:false}
+const s={...config,history,storageError,page:storageError?'recover':'home',native,now:now(),detected:[],skippedTools:new Set(),sample:false,selected:'',login:null,localMeters:false,proxy:false,batchSelected:new Set(),batchResults:{},batchBusy:false,intakePreview:null,intakeSelected:new Set(),intakeResults:{}}
 let routes=[],toastTimer,toastClearTimer, lastTitle='', lastOrb='', lastLang, nextTick, active=0, lastDay=0
 let pets=0, isComposing=false, meterGen=0, staggerTimer=null
 
@@ -59,7 +66,8 @@ function save() {
   catch {throw new Error('storage')}
 }
 
-function downloadBlob(content,filename,mime){
+async function downloadBlob(content,filename,mime){
+  if(s.nativeExport)return invoke('save_export',{filename,content})
   const blob=new Blob([content],{type:mime})
   const url=URL.createObjectURL(blob)
   const link=document.createElement('a')
@@ -90,7 +98,7 @@ function storeHistory(next,explicit=false){
     if(!Object.keys(candidate).length){
       localStorage.removeItem(HISTORY)
       s.history={}
-      if(native&&(explicit||hadHistory))invoke('trends_clear').catch(()=>{})
+      if(native&&(explicit||hadHistory))invoke('trends_clear').catch(failure)
       return
     }
     const serialized=JSON.stringify(candidate)
@@ -101,7 +109,7 @@ function storeHistory(next,explicit=false){
     try{
       localStorage.setItem(HISTORY,serialized)
       s.history=candidate
-      if(native)invoke('trends_save',{data:candidate}).catch(()=>{})
+      if(native)invoke('trends_save',{data:candidate}).catch(failure)
       return
     }catch{
       candidate=pruneHistory(candidate)
@@ -109,7 +117,7 @@ function storeHistory(next,explicit=false){
   }
   localStorage.removeItem(HISTORY)
   s.history={}
-  if(native&&(explicit||hadHistory))invoke('trends_clear').catch(()=>{})
+  if(native&&(explicit||hadHistory))invoke('trends_clear').catch(failure)
 }
 
 function trimHistory() {
@@ -155,8 +163,9 @@ function drawTray() {
   if(s.mac){
     const usage=mask?'':todayText(s)
     const meter=usage?usage+t(' · 本机合计',' · Local total'):''
-    const display={show:!!config.prefs.orb,title:title.length>9?t('详情','View'):title,tip,meter,
+    const display={show:!!config.prefs.orb&&(!!a||!!config.prefs.onboarded||enabled(s)),title:title.length>9?t('详情','View'):title,tip,meter,
       fraction:!err&&!mask&&row?.remaining!=null?row.remaining/100:null,
+      low:!mask&&!err&&row?.remaining!=null&&row.remaining<=config.prefs.threshold,
       zh,busy:live.some(x=>x.busy),mascot:!!config.prefs.mascot,
       size:config.prefs.orbSize||'standard',
       snap:config.prefs.orbSnap!==false,
@@ -183,9 +192,11 @@ function render(fresh=false, restoreScroll=null) {
   const old=bodyEl?.scrollTop||0
   const rationaleOpen=!fresh && !!panel.querySelector('details.rationale')?.open
   const projectsOpen=!fresh && !!panel.querySelector('details.token-projects')?.open
+  const targetsOpen=!fresh && !!panel.querySelector('details.other-targets')?.open
   const focused=document.activeElement?.dataset
   language(s.prefs.lang)
   document.documentElement.dataset.theme=s.prefs.theme
+  document.documentElement.classList.toggle('still',s.prefs.animation===false)
   document.documentElement.classList.toggle('compact',!s.prefs.mascot)
   panel.innerHTML=view(s)
   if(rationaleOpen){
@@ -194,6 +205,10 @@ function render(fresh=false, restoreScroll=null) {
   }
   if(projectsOpen){
     const d=panel.querySelector('details.token-projects')
+    if(d) d.open=true
+  }
+  if(targetsOpen){
+    const d=panel.querySelector('details.other-targets')
     if(d) d.open=true
   }
   const nextBody=document.querySelector('#body')
@@ -214,8 +229,26 @@ function render(fresh=false, restoreScroll=null) {
   drawTray()
 }
 
+// Portable appearance settings never grant permissions or replace accounts.
+function portablePrefs(prefs){
+  const keys=['lang','theme','mascot','orbSize','orbSnap','orbDim','orbFullscreenHide','orbScroll','trayMode','sort']
+  return Object.fromEntries(keys.filter(k=>Object.hasOwn(prefs,k)).map(k=>[k,prefs[k]]))
+}
+
+function clearPreview(){
+  s.budgetEdit=s.budgetConfirm=s.budgetDraftSource=null
+  s.budgetError=''
+  s.statsExport=null
+  s.intakePreview=null
+  s.intakeSelected.clear()
+  s.intakeResults={}
+  s.promptFallback=false
+  s.importPrefs=null
+}
+
 function go(page,id='',replace=false){
   if(s.connecting)return
+  clearPreview()
   // Clear any secret field before leaving the connect form.
   const secret=panel.querySelector('input[name="secret"]')
   if(secret) secret.value=''
@@ -223,39 +256,49 @@ function go(page,id='',replace=false){
   const curScroll=document.querySelector('#body')?.scrollTop||0
   if(replace)routes=[]
   else routes.push([s.page,s.selected,curScroll])
+  if(page==='detail'&&!s.prefs.private){
+    const a=s.accounts.find(x=>x.id===id)
+    if(a)a.lastViewed=Date.now()
+  }
   s.page=page
   s.selected=id
   render(true)
+  if(['history','plan'].includes(page))syncTokens().catch(failure)
 }
 
 function back(){
   if(s.connecting)return
+  clearPreview()
   const secret=panel.querySelector('input[name="secret"]')
   if(secret) secret.value=''
   if(!routes.length && ['home','glance','recover'].includes(s.page)) {if(native) invoke('hide').catch(failure);return}
   let scroll=0
   ;[s.page,s.selected,scroll]=routes.pop()||['home','',0]
   render(true,scroll)
+  if(['tokens','plan','history'].includes(s.page))syncTokens().catch(failure)
 }
 
 function updateView() {
   // Never disrupt active typing or IME composition in forms.
-  if(isComposing || (['rename','connect','grant'].includes(s.page) && panel.contains(document.activeElement) && document.activeElement.matches('input,textarea,select'))) {
+  if((s.page==='plan'&&s.budgetEdit)||isComposing || (['rename','connect','grant','plan','history'].includes(s.page) && panel.contains(document.activeElement) && document.activeElement.matches('input,textarea,select'))) {
     drawTray()
     return
   }
-  if(['home','glance','detail','history','tokens','diagnostics'].includes(s.page)) render()
+  if(['home','glance','detail','history','plan','tokens','diagnostics'].includes(s.page)) render()
   else drawTray()
 }
 
 async function syncTokens(manual=false){
-  if(!native||!s.mac||storageError||s.sample)return
-  const span=s.tokenRangeDays===30?30:7
+  if(!native||!(s.mac||s.windows)||storageError||s.sample)return
+  const planning=s.page!=='tokens'&&s.prefs.budgets.some(b=>b.active&&b.source!=='manual')
+  const span=['history','plan'].includes(s.page)||planning?62:s.tokenRangeDays===30?30:7
   const range=midnights(now(),span)
-  const kinds=enabled(s)?tokenKinds(live,config.prefs):[]
+  const kinds=enabled(s)?tokenKinds(live,config.prefs,s.windows):[]
   const key=JSON.stringify([kinds,range])
   if(!kinds.length){
     meterGen++
+    s.statsExport=null
+    s.statsFilters={}
     s.csvPreview=''
     if(!s.meter)return
     s.meter=null
@@ -273,7 +316,7 @@ async function syncTokens(manual=false){
   }
   const m=s.meter
   const myGen=m.gen
-  if(m.busy||!manual&&!changed&&(!s.prefs.interval||now()-m.started<55))return
+  if(m.busy||!manual&&!changed&&(!s.prefs.interval||now()-m.started<Math.max(55,s.prefs.interval*60-5)))return
   m.started=now()
   m.busy=true
   if(changed||s.page==='tokens')updateView()
@@ -287,10 +330,13 @@ async function syncTokens(manual=false){
   }catch{
     if(s.meter!==m || myGen!==meterGen)return
     m.failed=true
-    m.data=null
+    s.statsExport=null
   }finally{
     m.busy=false
-    if(s.meter===m&&myGen===meterGen&&!s.sample)updateView()
+    if(s.meter===m&&myGen===meterGen&&!s.sample){
+      updateView()
+      if(!m.failed)checkUsageAlerts(m)
+    }
   }
 }
 
@@ -330,20 +376,78 @@ function invokeIfNative(command,args){
   if(native)invoke(command,args).catch(failure)
 }
 
+function claudeUsageOn(){return config.prefs.tokens===true&&config.prefs.claudeLocalTokens===true}
+
+function refreshBatchDefaults(){
+  const candidates=batchCandidates({detected:s.detected,connectedKinds:live.map(a=>a.kind),skippedTools:s.skippedTools,mac:!!s.mac,windows:!!s.windows,claudeUsageOn:claudeUsageOn()})
+  s.batchSelected=new Set(candidates.filter(k=>k!=='claude'))
+}
+
+async function connectLocalKind(kind,label=''){
+  if(s.sample)throw 'invalid'
+  if(kind==='claude'){
+    if(!(s.mac||s.windows)||!native)throw 'unsupported'
+    if(claudeUsageOn())return
+    const prev={tokens:config.prefs.tokens,claudeLocalTokens:config.prefs.claudeLocalTokens,claudeLogsOnly:config.prefs.claudeLogsOnly}
+    Object.assign(config.prefs,{tokens:true,claudeLocalTokens:true,claudeLogsOnly:!prev.tokens||prev.claudeLogsOnly})
+    try{save()}catch{Object.assign(config.prefs,prev);throw 'storage'}
+    await syncTokens(true)
+    return
+  }
+  if(!providers[kind]?.cli)throw 'invalid'
+  if(kind==='grok'&&!s.mac)throw 'unsupported'
+  if(!s.detected.includes(kind))throw 'missing'
+  if(live.some(a=>a.id===kind))throw 'invalid'
+  const rows=await invoke('refresh',{kind,id:kind})
+  if(!Array.isArray(rows)||!rows.length)throw 'format'
+  const a={id:kind,kind,label:uniqueLabel(live,kind,label),rows:[]}
+  live.push(a)
+  try{save()}catch{live.pop();throw 'storage'}
+  received(a,rows)
+  syncTokens().catch(failure)
+}
+
 async function detect(){
   s.detected=native?await invoke('detect'):[]
+  refreshBatchDefaults()
   if(s.page==='home'||s.page==='add'||s.page==='onboard-sources'||(s.page==='connect'&&panel.querySelector('[data-do="detect"]'))) render()
+}
+
+const notified=new Map()
+function sendAlert(key,event,body){
+  if(!native||s.sample||storageError||!allowAlert(notified,config.prefs,key,event,now()))return
+  invokeIfNative('notify',{body})
+}
+function checkUsageAlerts(m){
+  if(!native||s.sample||config.prefs.private)return
+  const prefs=config.prefs
+  if(prefs.spikeAlert&&usageSpike(m,prefs.spikeMultiple)){
+    sendAlert('spike',m.range.at(-2),t('今天的本机用量明显高于近期日均，请查看统计。','Local usage is higher than usual today. Check Statistics.'))
+  }
+  if(prefs.budgetAlert)for(const warning of budgetWarnings({...s,now:now()})){
+    sendAlert(warning.key.split(':').slice(0,2).join(':'),warning.key,warning.body)
+  }
 }
 
 function received(a,rows) {
   const at=now()
+  const zero=exhaustedRow(a,rows,config.prefs,at)
   const transition=eventFor(a,rows,config.prefs,at)
   Object.assign(a,{rows,at,error:null,failures:0,blocked:false,retry:null})
-  if(config.prefs.history && !providers[a.kind].cli){
+  if(config.prefs.history&&!config.prefs.private&&providers[a.kind].cli)observePace(a,at)
+  if(config.prefs.history&&!config.prefs.private&&!providers[a.kind].cli){
     try{storeHistory(appendHistory(s.history,a,at))}
     catch{toast(issue('storage'))}
   }
   checkExpiryAlerts()
+  if(zero){
+    sendAlert('empty:'+a.id+':'+keyOf(zero),zero.reset||at,nameOf(a)+' · '+metric(zero)+' · '+t('已耗尽','Exhausted'))
+    return
+  }
+  if(config.prefs.forecastAlert&&(!transition||!config.prefs.alerts)){
+    const w=paceWarnings({...s,accounts:[a],now:at})[0]
+    if(w)sendAlert('forecast:'+a.id,w.key,w.body)
+  }
   if(!transition || !native || s.sample)return
   const {type,row}=transition
   if(type==='restored'){
@@ -357,7 +461,7 @@ function received(a,rows) {
   const label=nameOf(a)+' · '+metric(row)
   const extra=transition.merged>1?t(` 等 ${transition.merged} 项`,` +${transition.merged-1} more`):''
   const text=type==='restored'?t('额度已恢复','Limit reset'):t('额度不多了','Running low')+' · '+displayValue(row)+extra
-  invokeIfNative('notify',{body:label+' · '+text})
+  sendAlert(type+':'+a.id+':'+keyOf(row),row.reset??at,label+' · '+text)
 }
 
 async function refreshOne(a,manual=false) {
@@ -381,7 +485,11 @@ async function refreshOne(a,manual=false) {
       next.retry=Math.min(at+3600,next.retry+Math.floor(Math.random()*16))
     }
     Object.assign(a,next)
-    if(a.error==='auth') {a.rows=[];a.at=null}
+    // Keep the previous reading in Details. The error masks it on live surfaces.
+    if(a.error==='auth'||a.error==='denied'){
+      delete a.pace
+      if(config.prefs.authAlert&&!a.hidden)sendAlert('auth:'+a.id,a.at,nameOf(a)+' · '+t('需要重新登录或更新密钥','Sign in again or update your key'))
+    }
   } finally {
     if(a.reqSeq===seq)a.busy=false
     updateView()
@@ -419,7 +527,7 @@ function checkExpiryAlerts(){
     if(!ev) continue
     const hrs=Math.max(1,Math.ceil(ev.remainingSec/3600))
     const left=hrs>=24?t(`约 ${Math.round(hrs/24)} 天后到期`,`expires in ~${Math.round(hrs/24)}d`):t(`约 ${hrs} 小时后到期`,`expires in ~${hrs}h`)
-    invokeIfNative('notify',{body:nameOf(a)+' · '+left})
+    sendAlert('expiry:'+a.id,ev.expires,nameOf(a)+' · '+left)
   }
 }
 
@@ -466,6 +574,19 @@ async function action(key,id) {
   const selected=s.accounts.find(x=>x.id===s.selected)
   if (s.connecting && !['hide','quit'].includes(key)) return
   try{
+    if(key.startsWith('budget-')){
+      const draft=key==='budget-pick-source'?[...panel.querySelectorAll('.bdg-form [name]')].filter(el=>!['budget-source','budget-manual','budget-price'].includes(el.name)).map(el=>[el.name,el.type==='checkbox'?el.checked:el.value]):[]
+      budgetAction(s,key,id,{render,save,toast})
+      if(['budget-save','budget-toggle','budget-manual-save'].includes(key)&&!s.budgetEdit)checkUsageAlerts(null)
+      for(const [name,v] of draft){
+        const el=panel.querySelector('.bdg-form [name="'+name+'"]')
+        if(el&&el.type==='checkbox')el.checked=v
+        else if(el)el.value=v
+      }
+      if(['budget-add','budget-edit'].includes(key))panel.querySelector('.bdg-form')?.scrollIntoView({block:'start'})
+      if(key==='budget-save'&&!s.budgetEdit)panel.querySelector('.bdg-card')?.scrollIntoView({block:'nearest'})
+      return
+    }
     switch(key){
       case 'go': go(id,'',true);return
       case 'back':back();return
@@ -473,6 +594,40 @@ async function action(key,id) {
       case 'demo': sample(true);return
       case 'demo-exit': sample(false);return
       case 'detect': await detect();return
+      case 'stats-filters':s.statsOpen=!s.statsOpen;render();return
+      case 'stats-reset':s.statsFilters={};s.statsExport=null;render();return
+      case 'stats-day':
+        s.statsExport=null
+        s.statsPeriod='custom'
+        s.statsStart=s.statsEnd=id
+        render(true)
+        return
+      case 'stats-rank':{
+        const [key,index]=id.split('-')
+        if(!['model','tool','project'].includes(key))return
+        const item=statsContext(s).current[key+'s'][Number(index)]
+        if(!item)return
+        s.statsExport=null
+        s.statsFilters={...s.statsFilters,[key]:item.name}
+        render(true)
+        return
+      }
+      case 'stats-cancel':s.statsExport=null;render();return
+      case 'stats-export':
+        s.statsExport=statsExport(s,id)
+        if(!s.statsExport){toast(t('该时段没有可导出的记录','No records for that period'));return}
+        render()
+        panel.querySelector('[data-do="stats-download"]')?.focus()
+        return
+      case 'stats-download':
+        if(s.statsExport&&enabled(s)&&!s.prefs.private){
+          const {content,filename,mime}=s.statsExport
+          await downloadBlob(content,filename,mime)
+          if(s.nativeExport)toast(t('已存入下载文件夹','Saved to Downloads'))
+          s.statsExport=null
+          render()
+        }
+        return
       case 'onboard-scan':
         s.skippedTools.clear()
         go('onboard-sources','')
@@ -480,6 +635,7 @@ async function action(key,id) {
         return
       case 'onboard-skip-tool':
         s.skippedTools.add(id)
+        s.batchSelected.delete(id)
         render()
         return
       case 'onboard-unskip-tool':
@@ -488,9 +644,84 @@ async function action(key,id) {
         return
       case 'onboard-skip':
         config.prefs.onboarded=true
-        try{save()}catch{}
+        save()
         go('home','',true)
         return
+      case 'onboard-connect-selected': {
+        if(s.sample||s.batchBusy)return
+        const kinds=[...s.batchSelected]
+        if(!kinds.length)return
+        s.connecting=s.batchBusy=true
+        render()
+        try{
+          const results=await runBatchConnect(kinds,k=>connectLocalKind(k))
+          results.forEach(r=>{s.batchResults[r.kind]=r})
+          s.batchSelected=new Set(results.filter(r=>!r.ok).map(r=>r.kind))
+        }finally{s.connecting=s.batchBusy=false;render()}
+        return
+      }
+      case 'onboard-retry': {
+        if(s.sample||s.batchBusy||!id)return
+        s.connecting=s.batchBusy=true
+        render()
+        try{
+          const [r]=await runBatchConnect([id],k=>connectLocalKind(k))
+          s.batchResults[id]=r
+          if(r.ok)s.batchSelected.delete(id)
+        }finally{s.connecting=s.batchBusy=false;render()}
+        return
+      }
+      case 'claude-usage-optin':
+        if(s.sample)return
+        await connectLocalKind('claude')
+        s.batchResults.claude={kind:'claude',ok:true}
+        s.batchSelected.delete('claude')
+        render()
+        return
+      case 'intake-copy-prompt': {
+        try{
+          if(!navigator.clipboard?.writeText)throw new Error('clipboard')
+          await navigator.clipboard.writeText(buildAgentPrompt(zh))
+          toast(t('已复制接入提示词','Intake prompt copied'))
+        }catch{
+          s.promptFallback=true
+          render()
+          panel.querySelector('#prompt-copy')?.select()
+          toast(t('请手动复制选中的提示词','Copy the selected prompt manually'))
+        }
+        return
+      }
+      case 'intake-cancel':clearPreview();render();return
+      case 'intake-import':
+        if(!s.sample&&!s.prefs.private)panel.querySelector('input[data-do="intake-file"]')?.click()
+        return
+      case 'intake-export':
+        if(!s.sample&&!config.prefs.private){
+          const exported=buildIntakeExport({accounts:live,prefs:config.prefs})
+          if(!exported.sources.length){toast(t('暂无可导出来源','No supported sources yet'));return}
+          await downloadBlob(JSON.stringify(exported,null,2),'quotapip-intake.json','application/json;charset=utf-8')
+          toast(t('已导出脱敏接入配置到下载文件夹','Sanitized config saved to Downloads'))
+        }
+        return
+      case 'intake-apply': {
+        if(s.sample||s.prefs.private||!s.intakePreview)return
+        const entries=s.intakePreview.entries.filter(e=>e.selectable&&s.intakeSelected.has(e.index)&&!s.intakeResults[e.provider]?.ok)
+        if(!entries.length)return
+        s.connecting=true
+        render()
+        try{
+          for(const e of entries){
+            try{
+              await connectLocalKind(e.provider)
+              s.intakeSelected.delete(e.index)
+              s.intakeResults[e.provider]={kind:e.provider,ok:true}
+            }catch(err){
+              s.intakeResults[e.provider]={kind:e.provider,ok:false,error:String(err?.message??err).split(':')[0]||'invalid'}
+            }
+          }
+        }finally{s.connecting=false;render()}
+        return
+      }
       case 'dismiss-tip':
         config.prefs.seenTip=true
         try{save()}catch{}
@@ -503,19 +734,29 @@ async function action(key,id) {
           toast(t('未找到损坏设置备份','No backup file found'))
           return
         }
-        downloadBlob(backup,'quotapip-settings-backup.json','application/json;charset=utf-8')
+        await downloadBlob(backup,'quotapip-settings-backup.json','application/json;charset=utf-8')
         toast(t('已下载损坏设置备份','Backup file downloaded'))
         return
       }
       case 'export-config':
         if(!s.sample&&!config.prefs.private){
-          const clean=JSON.stringify(JSON.parse(snapshot(live,config.prefs)),null,2)
-          downloadBlob(clean,'quotapip-settings.json','application/json;charset=utf-8')
-          toast(t('已导出设置（不含 API 密钥）','Settings exported (no API keys)'))
+          const clean=JSON.stringify({accounts:[],prefs:portablePrefs(config.prefs)},null,2)
+          await downloadBlob(clean,'quotapip-settings.json','application/json;charset=utf-8')
+          toast(t('已将偏好设置存入下载文件夹','Preferences saved to Downloads'))
+        }
+        return
+      case 'apply-config':
+        if(s.importPrefs&&!s.sample&&!s.prefs.private){
+          const next={...config.prefs,...s.importPrefs}
+          localStorage.setItem(SETTINGS,snapshot(live,next))
+          Object.assign(config.prefs,next)
+          clearPreview()
+          render()
+          toast(t('已更新外观与语言','Appearance preferences imported'))
         }
         return
       case 'import-config':
-        if(!s.sample){
+        if(!s.sample&&!s.prefs.private){
           const input=panel.querySelector('input[data-do="import-config-file"]')
           input?.click()
         }
@@ -534,6 +775,7 @@ async function action(key,id) {
         toast(t('已重置，原备份已保留','Reset complete · backup kept'))
         return
       case 'toggle-private': {
+        clearPreview()
         const next=!s.prefs.private
         s.prefs.private=next
         if(!s.sample){
@@ -587,15 +829,15 @@ async function action(key,id) {
       case 'diag-save': {
         const el=panel.querySelector('.diag-box')
         if(!el)return
-        downloadBlob(el.textContent,'quotapip-diagnostics.txt','text/plain;charset=utf-8')
+        await downloadBlob(el.textContent,'quotapip-diagnostics.txt','text/plain;charset=utf-8')
         toast(t('已保存脱敏摘要','Sanitized summary saved'))
         return
       }
       case 'portal': await invoke('open_portal',{kind:id});return
     case 'grant':if(!s.sample)go('grant',id);return
     case 'add':if(!s.sample){go('add');await detect()}return
-    case 'select':if(!s.sample)go('connect',id);return
-    case 'manage':case 'remove':case 'detail':case 'clear':case 'rename':go(key,id);return
+    case 'select':if(!s.sample&&providers[id])go('connect',id);return
+    case 'privacy':case 'manage':case 'remove':case 'detail':case 'clear':case 'rename':go(key,id);return
     case 'refresh':schedule(true);return
     case 'tokens':
       if(enabled(s)){
@@ -628,7 +870,7 @@ async function action(key,id) {
     case 'token-source':s.tokenSource=s.tokenSource===id?'':id;render(true);return
     case 'token-csv':
       if(enabled(s)&&s.meter?.data&&!s.prefs.private){
-        const kinds=s.tokenSource?[s.tokenSource]:tokenKinds(live,config.prefs)
+        const kinds=s.tokenSource?[s.tokenSource]:tokenKinds(live,config.prefs,s.windows)
         s.csvPreview=buildCsvSummary(s.meter.data,kinds,s.meter.range)
         render()
       }
@@ -647,7 +889,7 @@ async function action(key,id) {
       return
     case 'token-csv-save':
       if(s.csvPreview&&!config.prefs.private){
-        downloadBlob('\uFEFF'+s.csvPreview,'quotapip-usage-summary.csv','text/csv;charset=utf-8')
+        await downloadBlob('\uFEFF'+s.csvPreview,'quotapip-usage-summary.csv','text/csv;charset=utf-8')
         toast(t('已保存脱敏 CSV','Sanitized CSV saved'))
       }
       return
@@ -678,7 +920,7 @@ async function action(key,id) {
       save();render();return
     }
     case 'confirm-remove':await disconnect(a);return
-    case 'confirm-clear':storeHistory({},true);back();return
+    case 'confirm-clear':live.forEach(a=>delete a.pace);storeHistory({},true);back();return
     case 'toggle':
       a.hidden=!a.hidden
       if(a.hidden&&s.prefs.pin===a.id)s.prefs.pin=null
@@ -686,6 +928,7 @@ async function action(key,id) {
     case 'up':case 'down':{
       const i=s.accounts.indexOf(a),j=i+(key==='up'?-1:1)
       if(i>=0&&j>=0&&j<s.accounts.length){
+        s.prefs.sort='manual'
         s.accounts.splice(j,0,...s.accounts.splice(i,1));save();render()
       }
       return
@@ -702,15 +945,37 @@ panel.addEventListener('click',e=>{
 })
 panel.addEventListener('change',async e=>{
   const el=e.target
+  if(el.dataset.stat){
+    const key=el.dataset.stat
+    const value=el.value
+    s.statsExport=null
+    if(key==='period'){
+      s.statsPeriod=value
+      if(value==='custom'&&!s.statsStart){
+        const range=midnights(now(),7)
+        s.statsStart=dateText(range[0])
+        s.statsEnd=dateText(range.at(-2))
+      }
+    }else if(key==='start')s.statsStart=value
+    else if(key==='end')s.statsEnd=value
+    else if(key==='account')s.statsAccount=value
+    else if(key==='pool')s.statsPool=value
+    else if(['source','tool','model','project'].includes(key))s.statsFilters={...s.statsFilters,[key]:value}
+    render()
+    panel.querySelector('[data-stat="'+key+'"]')?.focus({preventScroll:true})
+    return
+  }
   if(el.dataset.do==='import-config-file'){
     try{
-      if(s.sample||storageError)return
+      if(s.sample||storageError||s.prefs.private||s.connecting)return
+      clearPreview()
       const file=el.files?.[0]
       if(!file||file.size===0||file.size>256*1024){
         toast(t('请选择非空且不超过 256 KB 的 JSON 文件','Choose a non-empty JSON file up to 256 KB'))
         return
       }
       const raw=await file.text()
+      if(!panel.contains(el)||s.prefs.private||s.sample||s.connecting)return
       if(!raw.trim()||new TextEncoder().encode(raw).length>256*1024){
         toast(t('请选择非空且不超过 256 KB 的 JSON 文件','Choose a non-empty JSON file up to 256 KB'))
         return
@@ -720,35 +985,57 @@ panel.addEventListener('change',async e=>{
         toast(t('设置文件格式无效，未导入','Invalid settings file · nothing imported'))
         return
       }
-      try{
-        const prev=localStorage.getItem(SETTINGS)
-        if(prev) localStorage.setItem(SETTINGS_BACKUP,prev)
-      }catch{}
-      localStorage.setItem(SETTINGS,snapshot(imported.accounts,imported.prefs))
-      live.splice(0,live.length,...imported.accounts)
-      Object.assign(config.prefs,imported.prefs)
-      routes=[]
-      s.selected=''
-      queue.length=0
-      s.meter=null
-      s.csvPreview=''
-      s.tokenSource=''
-      meterGen++
-      resetAlertBaseline(live)
-      if(native&&s.mac)invokeIfNative('set_hotkeys',{enabled:!!config.prefs.globalHotkeys})
-      if(native){
-        syncTokens().catch(failure)
-        schedule()
+      s.importPrefs=portablePrefs(imported.prefs)
+      render()
+      panel.querySelector('[data-do="apply-config"]')?.focus()
+    }catch(err){failure(err)}
+    finally{el.value='';if(!s.intakePreview&&!s.importPrefs&&panel.contains(el))render()}
+    return
+  }
+  if(el.dataset.batch){
+    const k=el.dataset.batch
+    if(el.checked)s.batchSelected.add(k);else s.batchSelected.delete(k)
+    render()
+    return
+  }
+  if(el.dataset.intake!==undefined){
+    const idx=Number(el.dataset.intake)
+    if(el.checked)s.intakeSelected.add(idx);else s.intakeSelected.delete(idx)
+    render()
+    return
+  }
+  if(el.dataset.do==='intake-file'){
+    try{
+      if(s.sample||storageError||s.prefs.private||s.connecting)return
+      clearPreview()
+      const file=el.files?.[0]
+      if(!file||file.size===0||file.size>256*1024){
+        toast(t('请选择非空且不超过 256 KB 的 JSON 文件','Choose a non-empty JSON file up to 256 KB'))
+        return
       }
-      const importMsg=!imported.accounts.length
-        ? t('已导入偏好设置（不含账户）','Preferences imported (no accounts)')
-        : imported.accounts.some(a=>!providers[a.kind].cli&&!a.grant)
-          ? t('已导入设置，密钥账户需重新连接','Settings imported · reconnect API keys')
-          : t('已导入设置','Settings imported')
-      toast(importMsg)
+      const raw=await file.text()
+      if(!panel.contains(el)||s.prefs.private||s.sample||s.connecting)return
+      if(!raw.trim()||new TextEncoder().encode(raw).length>256*1024){
+        toast(t('请选择非空且不超过 256 KB 的 JSON 文件','Choose a non-empty JSON file up to 256 KB'))
+        return
+      }
+      let parsed
+      try{parsed=parseIntakeConfig(raw)}catch{
+        s.intakePreview=null
+        s.intakeSelected=new Set()
+        s.intakeResults={}
+        toast(t('接入文件格式无效，未导入','Invalid intake file · nothing imported'))
+        render()
+        return
+      }
+      const planned=planIntakeImport(parsed,{connectedKinds:live.map(a=>a.kind),detected:s.detected,mac:!!s.mac,windows:!!s.windows,claudeUsageOn:claudeUsageOn()})
+      s.intakePreview=planned
+      s.intakeSelected=new Set(planned.entries.filter(e=>e.selectable&&e.action!=='enable-usage').map(e=>e.index))
+      s.intakeResults={}
+      if(!planned.entries.length)toast(t('文件中没有可导入的条目','No importable entries in file'))
       render()
     }catch(err){failure(err)}
-    finally{el.value=''}
+    finally{el.value='';if(!s.intakePreview&&!s.importPrefs&&panel.contains(el))render()}
     return
   }
   const key=el.dataset.pref
@@ -757,13 +1044,17 @@ panel.addEventListener('change',async e=>{
   try{
     if(key==='login')s.login=await invoke('launch_at_login',{enabled:value})
     else{
+      if(key==='history'&&!value&&!s.sample)live.forEach(a=>delete a.pace)
+      if(key==='tokens'&&!value)Object.assign(s.prefs,{claudeLocalTokens:false,claudeLogsOnly:false})
+      if(key==='claudeLocalTokens'&&!value&&s.prefs.claudeLogsOnly)Object.assign(s.prefs,{tokens:false,claudeLogsOnly:false})
+      if(key==='private')clearPreview()
       if(key==='private' && !value) resetAlertBaseline(live)
-      s.prefs[key]=['interval','threshold','expiryAlertHours'].includes(key)?Number(value):value
+      s.prefs[key]=['interval','threshold','expiryAlertHours','cooldown','spikeMultiple'].includes(key)?Number(value):value
       save()
       if(!s.sample && key==='interval')schedule()
       if(!s.sample && key==='expiryAlertHours')checkExpiryAlerts()
       if(!s.sample && key==='globalHotkeys' && s.mac)invokeIfNative('set_hotkeys',{enabled:!!value})
-      if(!s.sample && ['private','tokens','claudeLocalTokens'].includes(key))syncTokens(key==='claudeLocalTokens').catch(failure)
+      if(!s.sample && ['private','tokens','claudeLogsOnly','claudeLocalTokens'].includes(key))syncTokens(key==='claudeLocalTokens').catch(failure)
     }
   } catch(e){failure(e)}
   render()
@@ -780,6 +1071,9 @@ panel.addEventListener('submit',async e=>{
       if(!label) throw new Error('grant')
       const grant=grantRecord(old?.id||crypto.randomUUID(),uniqueLabel(live,'grant',label,old),{
         amount:form.elements.amount.value.trim(),currency:form.elements.currency.value,
+        initial:form.elements.initial.value.trim(),source:form.elements.source.value.trim(),
+        received:form.elements.received.value,limits:form.elements.limits.value.trim(),
+        cash:form.elements.cash.value?form.elements.cash.value==='yes':undefined,
         expires:date?new Date(date).getTime()/1000:null,at:now()
       })
       const next=old?live.map(a=>a===old?{...grant,hidden:a.hidden}:a):[...live,grant]
@@ -808,25 +1102,24 @@ panel.addEventListener('submit',async e=>{
   form.querySelector('.form-error').textContent=''
   try{
     if(cli){
-      if(live.some(a=>a.id===id))throw 'invalid'
-    } else {
+      await connectLocalKind(kind,label)
+    }else{
       const field=form.elements.secret
       const request=invoke('connect',{kind,secret:field.value})
       field.value=''
       ;[id,rows]=await request
+      const a={id,kind,label:uniqueLabel(live,kind,label),rows:[]}
+      live.push(a)
+      try{save()}catch{
+        live.pop()
+        await invoke('forget',{id,kind})
+        throw 'storage'
+      }
+      received(a,rows)
+      syncTokens().catch(failure)
     }
-    const a={id,kind,label:uniqueLabel(live,kind,label),rows:[]}
-    live.push(a)
-    try {save()} catch {
-      live.pop()
-      if(!cli)await invoke('forget',{id,kind})
-      throw 'storage'
-    }
-    if(!cli)received(a,rows)
     s.connecting=false
     go('home','',true)
-    if(cli)schedule(true,a)
-    else syncTokens().catch(failure)
   }catch(err){
     s.connecting=false
     submit.disabled=false
@@ -838,7 +1131,7 @@ panel.addEventListener('compositionstart',()=>{isComposing=true})
 panel.addEventListener('compositionend',()=>{isComposing=false})
 window.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
-    if(isComposing || e.isComposing || e.keyCode===229) return
+    if((s.page==='plan'&&s.budgetEdit)||isComposing || e.isComposing || e.keyCode===229) return
     back()
     return
   }
@@ -866,6 +1159,8 @@ async function start(){
     let options=null
     try{options=await invoke('desktop_options')}catch(err){failure(err)}
     s.mac=!!options?.mac
+    s.windows=!!options?.windows
+    s.nativeExport=options?.nativeExport===true
     s.localMeters=options?.localMeters===true
     s.proxy=options?.proxyDetected===true
     try{
@@ -875,7 +1170,7 @@ async function start(){
         try{localStorage.setItem(HISTORY,JSON.stringify(saved))}catch{}
       }
     }catch{}
-    if(config.prefs.tokens==null)config.prefs.tokens=s.mac&&s.localMeters
+    if(config.prefs.tokens==null)config.prefs.tokens=false
     if(s.mac&&options?.links){
       try{
         const next=enroll(live,options.links)

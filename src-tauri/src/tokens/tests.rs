@@ -693,3 +693,147 @@ fn claude_long_prefix_and_incomplete_eof_line_are_handled() {
     let second = c.read(&h.0, vec![Kind::Claude], range, end);
     assert_eq!(second[&Kind::Claude].days[6].unwrap().total(), 50);
 }
+
+#[test]
+fn routed_usage_is_counted_once_even_without_a_dedicated_model_account() {
+    let home = Home::new();
+    let data = [ctx("claude-opus-5-5"), event(6, 42, 42)].concat();
+    home.file(".codex/sessions/rollout-routed.jsonl", &data);
+    home.file(".codex/archived_sessions/rollout-copy.jsonl", &data);
+    let mut cache = Cache::default();
+    let range: Vec<i64> = (0..8).map(|i| i * 86400 + 1).collect();
+    let now = range[7] - 1;
+    let local = cache.read(&home.0, vec![Kind::Codex], range.clone(), now);
+    assert_eq!(local[&Kind::Codex].days[5].map(Counts::total), Some(42));
+    let split = cache.read(&home.0, vec![Kind::Codex, Kind::Opus], range, now);
+    assert_eq!(split[&Kind::Opus].days[5].map(Counts::total), Some(42));
+    assert!(split[&Kind::Codex].days[5].is_none());
+}
+
+#[test]
+fn extended_breakdown_is_deduplicated_and_does_not_reveal_raw_model_or_path() {
+    let h = Home::new();
+    let mut cache = Cache::default();
+    let row = json!({"type":"assistant","timestamp":"1970-01-07T08:00:00Z",
+        "cwd":"/private/hidden/Studio","message":{"id":"secret-id","model":"claude-sonnet-private",
+        "content":"private text","usage":{"input_tokens":12,"output_tokens":2,"cache_read_input_tokens":3,"cache_creation_input_tokens":4}}});
+    h.file(".claude/projects/demo/a.jsonl", &format!("{row}\n{row}\n"));
+    let range: Vec<i64> = (0..63).map(|i| i * 86400 + 1).collect();
+    let end = range[62] - 1;
+    let r = cache.read(&h.0, vec![Kind::Claude], range, end);
+    let report = &r[&Kind::Claude];
+    assert_eq!(report.facets.len(), 1);
+    let f = &report.facets[0];
+    assert_eq!((f.model, f.day, f.events), ("Claude Sonnet", 6, 1));
+    assert_eq!(f.project.as_deref(), Some("Studio"));
+    assert_eq!(f.counts.total(), 21);
+    assert_eq!(f.counts.cached, 3);
+    assert_eq!(f.cache_write, Some(4));
+    assert_eq!(report.days[6], Some(f.counts));
+    let serialized = serde_json::to_string(report).unwrap();
+    for text in ["secret-id", "private", "hidden", "content"] {
+        assert!(!serialized.contains(text));
+    }
+}
+
+#[test]
+fn breakdown_preserves_series_when_appending_to_a_cached_session() {
+    let h = Home::new();
+    let mut cache = Cache::default();
+    let path = h.file(
+        ".codex/sessions/rollout-model.jsonl",
+        &[ctx("gpt-6.3-astra"), event(5, 30, 30)].concat(),
+    );
+    let range: Vec<i64> = (0..63).map(|i| i * 86400 + 1).collect();
+    let end = range[62] - 1;
+    cache.read(&h.0, vec![Kind::Codex], range.clone(), end);
+    let mut file = OpenOptions::new().append(true).open(path).unwrap();
+    file.write_all(
+        [
+            event(5, 79, 49),
+            ctx("user-private-alias"),
+            event(7, 139, 60),
+        ]
+        .concat()
+        .as_bytes(),
+    )
+    .unwrap();
+    let r = cache.read(&h.0, vec![Kind::Codex], range, end);
+    let report = &r[&Kind::Codex];
+    assert_eq!(report.facets.len(), 2);
+    assert_eq!(report.facets[0].model, "GPT-6.3");
+    assert_eq!(report.facets[0].events, 2);
+    assert_eq!(report.facets[0].counts.total(), 79);
+    assert_eq!(report.facets[1].model, "unknown");
+    assert_eq!(report.facets[1].cache_write, None);
+    assert!(!serde_json::to_string(report)
+        .unwrap()
+        .contains("user-private-alias"));
+}
+
+#[test]
+fn bounded_breakdown_does_not_truncate_daily_totals() {
+    let h = Home::new();
+    let mut cache = Cache::default();
+    let mut scan = Scan {
+        home: &h.0,
+        range: (0..63).map(|i| i * 86400 + 1).collect(),
+        now: 62 * 86400,
+        old: &mut cache,
+        next: Cache::default(),
+        seen: HashSet::new(),
+        result: BTreeMap::from([(
+            Kind::Codex,
+            Report {
+                days: vec![None; 62],
+                ..Report::default()
+            },
+        )]),
+        visited: 0,
+        facet_index: HashMap::new(),
+    };
+    for i in 0..=MAX_FACETS_PER_REPORT {
+        scan.add(
+            Event {
+                model: ModelSeries::Unknown,
+                cache_write: None,
+                cache_read_known: true,
+                kind: Kind::Codex,
+                at: 3600,
+                key: i as u64,
+                counts: Counts::new(1, 0, 0).unwrap(),
+                project: None,
+            },
+            Some(&format!("p{i}")),
+            Format::Codex,
+        );
+    }
+    let r = &scan.result[&Kind::Codex];
+    assert!(r.facet_partial);
+    assert_eq!(r.facets.len(), MAX_FACETS_PER_REPORT);
+    assert_eq!(r.days[0].unwrap().total(), MAX_FACETS_PER_REPORT as u64 + 1);
+}
+
+#[test]
+fn cache_fields_distinguish_unreported_from_explicit_zero() {
+    let home = Home::new();
+    let log = concat!(
+        r#"{"type":"assistant","timestamp":"1970-01-07T08:00:00Z","message":{"id":"m1","model":"claude-sonnet-4","usage":{"input_tokens":3,"output_tokens":1}}}"#,
+        "\n",
+        r#"{"type":"assistant","timestamp":"1970-01-08T08:00:00Z","message":{"id":"m2","model":"claude-sonnet-4","usage":{"input_tokens":3,"output_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}"#,
+        "\n"
+    );
+    home.file(".claude/projects/demo/a.jsonl", log);
+    let range: Vec<_> = (0..63).map(|i| i * 86400 + 1).collect();
+    let now = range[62] - 1;
+    let reports = Cache::default().read(&home.0, vec![Kind::Claude], range, now);
+    let rows = &reports[&Kind::Claude].facets;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].cache_write, None);
+    assert!(!rows[0].cache_read_known);
+    assert!(rows[1].cache_read_known);
+    assert!(reports[&Kind::Claude].cache_missing[6]);
+    assert!(!reports[&Kind::Claude].cache_missing[7]);
+    assert_eq!(rows[1].cache_write, Some(0));
+    assert_eq!(rows[0].counts.total(), 4);
+}
